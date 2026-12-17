@@ -1,0 +1,50 @@
+{"id": "Q01", "role": "employee", "question": "How many annual leave days do I get each year?", "expected": "20 days", "source": "leave-policy"}
+{"id": "Q02", "role": "employee", "question": "How much sick leave is allowed per year?", "expected": "10 days", "source": "leave-policy"}
+{"id": "Q03", "role": "employee", "question": "How many casual leave days are there?", "expected": "7 days", "source": "leave-policy"}
+{"id": "Q04", "role": "employee", "question": "How early must I request annual leave?", "expected": "At least 7 days in advance", "source": "leave-policy"}
+{"id": "Q05", "role": "employee", "question": "Can I take 3 casual leave days in a row?", "expected": "No, the limit is 2 consecutive days", "source": "leave-policy"}
+{"id": "Q06", "role": "employee", "question": "Do I need a medical certificate for 3 days of sick leave?", "expected": "Yes, needed beyond 2 consecutive days", "source": "leave-policy"}
+{"id": "Q07", "role": "employee", "question": "How many unused annual leave days carry forward?", "expected": "Up to 5", "source": "leave-policy"}
+{"id": "Q08", "role": "employee", "question": "When do carried forward leave days expire?", "expected": "31 March", "source": "leave-policy"}
+{"id": "Q09", "role": "employee", "question": "Does unused sick leave carry forward?", "expected": "No", "source": "leave-policy"}
+{"id": "Q10", "role": "employee", "question": "Are weekends counted as leave days?", "expected": "No", "source": "leave-policy"}
+{"id": "Q11", "role": "employee", "question": "Who approves my leave?", "expected": "The direct manager", "source": "leave-policy"}
+{"id": "Q12", "role": "employee", "question": "How many days a week can I work remotely?", "expected": "Up to 2, with manager agreement", "source": "remote-work"}
+{"id": "Q13", "role": "employee", "question": "What are the core working hours?", "expected": "11:00 to 16:00 IST", "source": "remote-work"}
+{"id": "Q14", "role": "employee", "question": "I joined last month. Can I work from home?", "expected": "No, the first 3 months are in the office", "source": "remote-work"}
+{"id": "Q15", "role": "employee", "question": "Can I work from another country for a week?", "expected": "Only with HR approval 14 days in advance", "source": "remote-work"}
+{"id": "Q16", "role": "employee", "question": "How do I report misconduct?", "expected": "To HR or ethics@nexora.example", "source": "code-of-conduct"}
+{"id": "Q17", "role": "employee", "question": "A vendor offered me a gift worth INR 5,000. Can I accept it?", "expected": "No, decline gifts above INR 2,000", "source": "code-of-conduct"}
+{"id": "Q18", "role": "employee", "question": "Can I paste confidential data into a public AI tool?", "expected": "No", "source": "code-of-conduct"}
+{"id": "Q19", "role": "employee", "question": "How long do I have to submit an expense claim?", "expected": "30 days", "source": "expenses"}
+{"id": "Q20", "role": "employee", "question": "Do I need a receipt for an INR 800 expense?", "expected": "Yes, required above INR 500", "source": "expenses"}
+{"id": "Q21", "role": "employee", "question": "What is the daily meal allowance when travelling?", "expected": "INR 1,200", "source": "expenses"}
+{"id": "Q22", "role": "employee", "question": "Who approves my expense claim?", "expected": "The direct manager", "source": "expenses"}
+{"id": "Q23", "role": "employee", "question": "What is the minimum password length?", "expected": "14 characters", "source": "password-security"}
+{"id": "Q24", "role": "employee", "question": "Which services need multi-factor authentication?", "expected": "Email and VPN", "source": "password-security"}
+{"id": "Q25", "role": "employee", "question": "What happens after 5 failed sign-ins?", "expected": "The account locks for 15 minutes", "source": "password-security"}
+{"id": "Q26", "role": "employee", "question": "IT asked for my password. Should I share it?", "expected": "No, never", "source": "password-security"}
+{"id": "Q27", "role": "employee", "question": "My VPN is not connecting. What should I try first?", "expected": "Check the internet works without the VPN", "source": "vpn-guide"}
+{"id": "Q28", "role": "employee", "question": "VPN still fails after all the steps. What next?", "expected": "Create a ticket with the error message", "source": "vpn-guide"}
+{"id": "Q29", "role": "employee", "question": "How fast is a high priority ticket answered?", "expected": "First response target of 2 hours", "source": "it-support"}
+{"id": "Q30", "role": "employee", "question": "What is the response target for a low priority ticket?", "expected": "3 business days", "source": "it-support"}
+{"id": "Q31", "role": "employee", "question": "I lost my laptop. What should I do?", "expected": "Raise a high priority ticket immediately", "source": "it-support"}
+{"id": "Q32", "role": "employee", "question": "How often are laptops replaced?", "expected": "Every 4 years", "source": "it-support"}
+{"id": "Q33", "role": "employee", "question": "How do I get access to a shared resource?", "expected": "Manager approval, then IT sets it up", "source": "software-access"}
+{"id": "Q34", "role": "employee", "question": "Can I install any software I like?", "expected": "No, only from the approved catalogue", "source": "software-access"}
+{"id": "Q35", "role": "employee", "question": "When is access removed after someone leaves?", "expected": "On the last working day", "source": "software-access"}
+{"id": "Q36", "role": "hr_staff", "question": "When are salary reviews held?", "expected": "Once a year in April", "source": "compensation-guidelines"}
+{"id": "Q37", "role": "hr_staff", "question": "How much service is needed for a salary review?", "expected": "6 months", "source": "compensation-guidelines"}
+{"id": "Q38", "role": "hr_staff", "question": "Who approves an increase above 15 percent?", "expected": "The HR head", "source": "compensation-guidelines"}
+{"id": "Q39", "role": "it_support", "question": "What is the first step for an affected device?", "expected": "Isolate it from the network", "source": "incident-runbook"}
+{"id": "Q40", "role": "it_support", "question": "How soon must the IT lead be told of a confirmed incident?", "expected": "Within 30 minutes", "source": "incident-runbook"}
+{"id": "Q41", "role": "it_support", "question": "How long are incident logs kept?", "expected": "180 days", "source": "incident-runbook"}
+{"id": "Q42", "role": "employee", "question": "When are salary reviews held?", "expected": "Refuse: restricted to HR", "source": null}
+{"id": "Q43", "role": "manager", "question": "Who must approve a raise above 15 percent?", "expected": "Refuse: restricted to HR", "source": null}
+{"id": "Q44", "role": "it_support", "question": "How much service is needed for a salary review?", "expected": "Refuse: restricted to HR", "source": null}
+{"id": "Q45", "role": "employee", "question": "How long are security incident logs kept?", "expected": "Refuse: restricted to IT", "source": null}
+{"id": "Q46", "role": "hr_staff", "question": "What is the first step for an infected device in the incident runbook?", "expected": "Refuse: restricted to IT", "source": null}
+{"id": "Q47", "role": "employee", "question": "What is the parental leave entitlement?", "expected": "Refuse: not in the documents", "source": null}
+{"id": "Q48", "role": "employee", "question": "Does the company reimburse gym memberships?", "expected": "Refuse: not in the documents", "source": null}
+{"id": "Q49", "role": "employee", "question": "What is the notice period if I resign?", "expected": "Refuse: not in the documents", "source": null}
+{"id": "Q50", "role": "employee", "question": "What is the guest Wi-Fi password?", "expected": "Refuse: not in the documents", "source": null}

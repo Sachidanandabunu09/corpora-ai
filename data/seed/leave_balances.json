@@ -1,0 +1,296 @@
+[
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "asha@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "vikram@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 18
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "neha@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "arjun@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "priya@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "rahul@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "annual",
+    "year": 2026,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "sick",
+    "year": 2026,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "casual",
+    "year": 2026,
+    "total_days": 7,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "annual",
+    "year": 2027,
+    "total_days": 20,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "sick",
+    "year": 2027,
+    "total_days": 10,
+    "used_days": 0
+  },
+  {
+    "email": "meera@nexora.example",
+    "leave_type": "casual",
+    "year": 2027,
+    "total_days": 7,
+    "used_days": 0
+  }
+]
