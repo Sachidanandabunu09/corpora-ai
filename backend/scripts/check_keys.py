@@ -42,5 +42,5 @@ def neon() -> str:
 for name, check in [("Gemini", gemini), ("Groq", groq), ("Neon", neon)]:
     try:
         print(f"[OK] {name}: {check()}\n")
-    except Exception as error:  # report every service, even if one fails
+    except Exception as error:  # noqa: BLE001 (report every service)
         print(f"[FAIL] {name}: {type(error).__name__}: {error}\n")
