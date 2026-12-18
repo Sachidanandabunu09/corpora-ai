@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.core.config import settings
+from app.core.errors import install_error_handlers
 
 app = FastAPI(title=settings.app_name)
+install_error_handlers(app)
 app.include_router(health_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
