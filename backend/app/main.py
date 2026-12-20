@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.knowledge import router as knowledge_router
 from app.core.config import settings
 from app.core.errors import install_error_handlers
 from app.core.request_context import RequestIdMiddleware
@@ -13,3 +14,4 @@ app.add_middleware(RequestIdMiddleware)
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(audit_router, prefix="/api/v1")
+app.include_router(knowledge_router, prefix="/api/v1")

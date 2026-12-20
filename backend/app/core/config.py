@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     embedding_model: str = "gemini-embedding-2"
     embedding_dimensions: int = 1536
     embedding_query_template: str = "task: search result | query: {text}"
+    retrieval_limit: int = 5
+    # Similarity alone cannot tell answerable from unanswerable questions (see P2.4), so this
+    # floor stays off by default and the model decides whether the sources contain the answer.
+    min_retrieval_score: float = 0.0
     embedding_document_template: str = "title: none | text: {text}"
 
     @property

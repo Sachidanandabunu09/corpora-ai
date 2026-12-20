@@ -5,6 +5,7 @@ Check models and embeddings: uv run python -m app.cli smoke
 Load policy documents:     uv run python -m app.cli ingest [--force]
 Try a search as a user:    uv run python -m app.cli search EMAIL "question"
 Measure retrieval:         uv run python -m app.cli eval-retrieval
+Ask as a user:             uv run python -m app.cli ask EMAIL "question"
 """
 
 import math
@@ -18,12 +19,13 @@ from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
 from app.adapters.vector.pgvector import PgVectorStore
 from app.core.config import settings
+from app.domain.answering import AnswerError, answer_question
 from app.domain.ports import ChatMessage, ProviderError
 from app.domain.retrieval import retrieve
 from app.services.evaluation import evaluate_retrieval, load_questions
 from app.services.ingestion import REPO_ROOT, ingest_directory
 
-USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval"
+USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION"
 
 
 def run_seed() -> int:
@@ -128,6 +130,45 @@ def run_search(args: list[str]) -> int:
     return 0
 
 
+def run_ask(args: list[str]) -> int:
+    if len(args) != 2:
+        print(USAGE)
+        return 2
+    email, question = args[0].strip().lower(), args[1]
+    try:
+        embedder, chat = build_embedder(settings), build_chat_model(settings)
+        with SessionLocal() as session:
+            user = session.scalar(select(User).where(User.email == email))
+            if user is None:
+                print(f"No user with email {email}")
+                return 1
+            roles = list(session.scalars(select(UserRole.role).where(UserRole.user_id == user.id)))
+            answer = answer_question(
+                question,
+                roles,
+                embedder=embedder,
+                store=PgVectorStore(session),
+                chat=chat,
+                limit=settings.retrieval_limit,
+                min_score=settings.min_retrieval_score,
+            )
+    except (ConfigError, ProviderError, AnswerError) as error:
+        print(f"Could not answer: {error}")
+        return 1
+    print(f"Roles: {', '.join(sorted(roles))}")
+    print(f"[{answer.status}] {answer.text}")
+    for citation in answer.citations:
+        print(
+            f"  [{citation.number}] {citation.title} ({citation.score:.3f}): {citation.excerpt[:90]!r}"
+        )
+    if answer.model:
+        print(
+            f"  {answer.model.provider}/{answer.model.model}: {answer.model.input_tokens} in, "
+            f"{answer.model.output_tokens} out, {answer.model.latency_ms} ms"
+        )
+    return 0
+
+
 def run_eval_retrieval() -> int:
     """Recall@5 and mean reciprocal rank on the 50 test questions (answerable ones only)."""
     try:
@@ -151,7 +192,7 @@ def run_eval_retrieval() -> int:
 
 def main(argv: list[str]) -> int:
     simple = {"seed": run_seed, "smoke": run_smoke, "eval-retrieval": run_eval_retrieval}
-    with_args = {"ingest": run_ingest, "search": run_search}
+    with_args = {"ingest": run_ingest, "search": run_search, "ask": run_ask}
     command, args = (argv[0], argv[1:]) if argv else ("", [])
     if command in simple and not args:
         return simple[command]()
