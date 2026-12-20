@@ -1,0 +1,37 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from uuid import UUID
+
+from fastapi import Depends
+
+from app.api.deps import CurrentUser, get_current_user
+from app.core.errors import ApiError
+from app.domain.permissions import Scope, can_act_on, scope_for
+
+
+@dataclass(frozen=True)
+class Access:
+    current: CurrentUser
+    permission: str
+    scope: Scope
+
+    def allows(self, target_user_id: UUID, target_manager_id: UUID | None = None) -> bool:
+        return can_act_on(
+            self.permission,
+            self.scope,
+            actor_id=self.current.user.id,
+            target_user_id=target_user_id,
+            target_manager_id=target_manager_id,
+        )
+
+
+def require_permission(permission: str) -> Callable[..., Access]:
+    """Use as `access: Access = Depends(require_permission("leave:read"))` in a route."""
+
+    def dependency(current: CurrentUser = Depends(get_current_user)) -> Access:  # noqa: B008
+        scope = scope_for(current.roles, permission)
+        if scope is None:
+            raise ApiError(403, "forbidden", "You do not have permission to do this.")
+        return Access(current=current, permission=permission, scope=scope)
+
+    return dependency

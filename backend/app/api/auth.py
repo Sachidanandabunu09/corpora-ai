@@ -6,6 +6,7 @@ from app.adapters.db.models import User
 from app.api.deps import CurrentUserDep, SessionDep
 from app.core.errors import ApiError
 from app.core.security import DUMMY_HASH, create_access_token, verify_password
+from app.domain.permissions import effective_permissions
 
 router = APIRouter()
 
@@ -48,4 +49,16 @@ def me(current: CurrentUserDep) -> MeResponse:
         full_name=user.full_name,
         department=user.department,
         roles=sorted(current.roles),
+    )
+
+
+class PermissionsResponse(BaseModel):
+    permissions: dict[str, str]
+
+
+@router.get("/me/permissions")
+def my_permissions(current: CurrentUserDep) -> PermissionsResponse:
+    granted = effective_permissions(current.roles)
+    return PermissionsResponse(
+        permissions={name: scope.name.lower() for name, scope in granted.items()}
     )

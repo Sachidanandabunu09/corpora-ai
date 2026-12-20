@@ -1,7 +1,7 @@
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from fastapi.testclient import TestClient
 
 from app.adapters.db.models import LeaveBalance, User, UserRole
 from app.adapters.db.seed import seed
