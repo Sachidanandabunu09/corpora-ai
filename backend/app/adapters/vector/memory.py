@@ -27,7 +27,7 @@ class InMemoryVectorStore:
         scored = [
             (_cosine(embedding, chunk.embedding), chunk)
             for chunk in self._chunks.values()
-            if chunk.visibility in allowed
+            if chunk.visibility in allowed and chunk.is_current
         ]
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [

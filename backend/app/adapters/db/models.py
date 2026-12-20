@@ -2,10 +2,13 @@ import uuid
 from datetime import date, datetime
 from typing import ClassVar
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
+
+EMBEDDING_DIMENSIONS = 1536
 
 
 class Base(DeclarativeBase):
@@ -164,3 +167,36 @@ class AuditLog(Row, Base):
     outcome: Mapped[str]
     details: Mapped[dict | None]
     request_id: Mapped[str | None]
+
+
+class Document(Changing, Base):
+    __tablename__ = "documents"
+    __table_args__ = (one_of("visibility", "general", "hr", "it"),)
+
+    title: Mapped[str]
+    source_path: Mapped[str] = mapped_column(unique=True)
+    department: Mapped[str]
+    visibility: Mapped[str]
+    version: Mapped[int] = mapped_column(default=1)
+    is_current: Mapped[bool] = mapped_column(default=True)
+    content_hash: Mapped[str]
+
+
+class DocumentChunk(Row, Base):
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "position"),
+        Index(
+            "ix_document_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int]
+    content: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))

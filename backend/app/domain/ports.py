@@ -51,6 +51,7 @@ class ChunkRecord:
     text: str
     embedding: list[float]
     visibility: str  # general, hr or it
+    is_current: bool = True
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -69,8 +70,8 @@ class VectorStore(Protocol):
     def search(
         self, embedding: Sequence[float], *, limit: int, allowed_visibilities: Collection[str]
     ) -> list[SearchHit]:
-        """Return the closest chunks among those whose visibility is allowed. The filter is
-        required, so a search can never run without a permission check."""
+        """Return the closest chunks of current documents whose visibility is allowed. The
+        filter is required, so a search can never run without a permission check."""
         ...
 
     def delete_document(self, document_id: str) -> None: ...
