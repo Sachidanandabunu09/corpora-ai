@@ -14,6 +14,17 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60
     seed_password: str | None = None
 
+    # Models and providers. Change these in .env to swap providers without touching code.
+    chat_providers: str = "gemini,groq"  # tried in this order
+    gemini_api_key: str | None = None
+    groq_api_key: str | None = None
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
+    groq_chat_model: str = "openai/gpt-oss-120b"
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dimensions: int = 1536
+    embedding_query_template: str = "task: search result | query: {text}"
+    embedding_document_template: str = "title: none | text: {text}"
+
     @property
     def sqlalchemy_url(self) -> str:
         return self.database_url.replace("postgresql://", "postgresql+psycopg://", 1)

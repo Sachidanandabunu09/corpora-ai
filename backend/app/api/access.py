@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import Depends
 
+from app.adapters.db import audit
 from app.api.deps import CurrentUser, get_current_user
 from app.core.errors import ApiError
 from app.domain.permissions import Scope, can_act_on, scope_for
@@ -31,6 +32,13 @@ def require_permission(permission: str) -> Callable[..., Access]:
     def dependency(current: CurrentUser = Depends(get_current_user)) -> Access:  # noqa: B008
         scope = scope_for(current.roles, permission)
         if scope is None:
+            audit.record(
+                action=permission,
+                outcome=audit.DENIED,
+                target_type="permission",
+                actor_id=current.user.id,
+                details={"roles": sorted(current.roles)},
+            )
             raise ApiError(403, "forbidden", "You do not have permission to do this.")
         return Access(current=current, permission=permission, scope=scope)
 

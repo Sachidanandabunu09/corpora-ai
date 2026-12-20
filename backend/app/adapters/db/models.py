@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import ClassVar
 
-from sqlalchemy import CheckConstraint, ForeignKey, MetaData, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
@@ -152,6 +152,10 @@ class PendingAction(Changing, Base):
 
 class AuditLog(Row, Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        one_of("outcome", "success", "denied", "failure"),
+        Index("ix_audit_logs_created_at", "created_at"),
+    )
 
     actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
     action: Mapped[str]
