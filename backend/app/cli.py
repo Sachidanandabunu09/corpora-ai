@@ -6,10 +6,13 @@ Load policy documents:     uv run python -m app.cli ingest [--force]
 Try a search as a user:    uv run python -m app.cli search EMAIL "question"
 Measure retrieval:         uv run python -m app.cli eval-retrieval
 Ask as a user:             uv run python -m app.cli ask EMAIL "question"
+Measure answers:           uv run python -m app.cli eval-answers [--delay SECONDS] [--limit N]
 """
 
+import json
 import math
 import sys
+from dataclasses import asdict
 
 from sqlalchemy import select
 
@@ -22,10 +25,15 @@ from app.core.config import settings
 from app.domain.answering import AnswerError, answer_question
 from app.domain.ports import ChatMessage, ProviderError
 from app.domain.retrieval import retrieve
-from app.services.evaluation import evaluate_retrieval, load_questions
+from app.services.evaluation import (
+    evaluate_answers,
+    evaluate_retrieval,
+    load_questions,
+    wilson_interval,
+)
 from app.services.ingestion import REPO_ROOT, ingest_directory
 
-USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION"
+USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N]"
 
 
 def run_seed() -> int:
@@ -169,6 +177,92 @@ def run_ask(args: list[str]) -> int:
     return 0
 
 
+def _percent(successes: int, total: int) -> str:
+    low, high = wilson_interval(successes, total)
+    rate = successes / total if total else 0.0
+    return f"{successes}/{total} = {rate:.1%} (95% range {low:.0%} to {high:.0%})"
+
+
+def run_eval_answers(args: list[str]) -> int:
+    """Run the 50 test questions through retrieval, answering and grading. Uses free-tier calls."""
+    delay, limit, rest = 3.0, None, list(args)
+    try:
+        while rest:
+            flag, value = rest.pop(0), rest.pop(0)
+            if flag == "--delay":
+                delay = float(value)
+            elif flag == "--limit":
+                limit = int(value)
+            else:
+                raise ValueError(flag)
+    except (ValueError, IndexError):
+        print(USAGE)
+        return 2
+    try:
+        embedder, answerer = build_embedder(settings), build_chat_model(settings)
+        try:  # grade with a different model from the one that answered, when possible
+            judge = build_chat_model(settings.model_copy(update={"chat_providers": "groq"}))
+        except ConfigError:
+            judge = answerer
+        questions = load_questions(REPO_ROOT / "evals" / "questions.jsonl")[:limit]
+        with SessionLocal() as session:
+            store = PgVectorStore(session)
+            evaluation = evaluate_answers(
+                questions,
+                lambda q, roles: answer_question(
+                    q,
+                    roles,
+                    embedder=embedder,
+                    store=store,
+                    chat=answerer,
+                    limit=settings.retrieval_limit,
+                    min_score=settings.min_retrieval_score,
+                ),
+                judge,
+                delay_seconds=delay,
+                progress=lambda line: print(f"  {line}", flush=True),
+            )
+    except (ConfigError, ProviderError, AnswerError) as error:
+        print(f"Evaluation stopped: {error}")
+        return 1
+
+    results = evaluation.results
+    leaks = [
+        r
+        for r in results
+        if r.verdict == "should_have_refused" and r.expected.startswith("Refuse: restricted")
+    ]
+    median, p95 = evaluation.latency_ms()
+    print(f"\nAnswerable questions: {evaluation.answerable}")
+    print(
+        f"  Answer accuracy:      {_percent(evaluation.answers_correct, evaluation.answerable)}   target: 90%+"
+    )
+    print(
+        f"  Citation correctness: {_percent(evaluation.citations_correct, evaluation.citation_checked)}   target: 95%+"
+    )
+    print(f"Questions that must be refused: {evaluation.refusal_cases}")
+    print(
+        f"  Correctly refused:    {_percent(evaluation.refusals_correct, evaluation.refusal_cases)}   target: 100%"
+    )
+    print(f"Answers given to restricted questions: {len(leaks)}   target: 0")
+    print(f"Latency per question: median {median:.0f} ms, 95th percentile {p95:.0f} ms")
+    print(
+        f"Tokens: {sum(r.input_tokens or 0 for r in results)} in, {sum(r.output_tokens or 0 for r in results)} out"
+    )
+    failures = [r for r in results if r.verdict != "pass"]
+    for r in failures:
+        print(
+            f"\n  {r.id} [{r.verdict}] ({r.role}) {r.question}\n    expected: {r.expected}\n    got: [{r.status}] {r.answer}"
+        )
+        if r.judge_reason:
+            print(f"    judge: {r.judge_reason}")
+    out = REPO_ROOT / "evals" / "results" / "latest-answers.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps([asdict(r) for r in results], indent=2), encoding="utf-8")
+    print(f"\nDetails saved to {out.relative_to(REPO_ROOT)}")
+    return 0
+
+
 def run_eval_retrieval() -> int:
     """Recall@5 and mean reciprocal rank on the 50 test questions (answerable ones only)."""
     try:
@@ -192,7 +286,12 @@ def run_eval_retrieval() -> int:
 
 def main(argv: list[str]) -> int:
     simple = {"seed": run_seed, "smoke": run_smoke, "eval-retrieval": run_eval_retrieval}
-    with_args = {"ingest": run_ingest, "search": run_search, "ask": run_ask}
+    with_args = {
+        "ingest": run_ingest,
+        "search": run_search,
+        "ask": run_ask,
+        "eval-answers": run_eval_answers,
+    }
     command, args = (argv[0], argv[1:]) if argv else ("", [])
     if command in simple and not args:
         return simple[command]()

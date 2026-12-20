@@ -67,8 +67,8 @@ def build_messages(question: str, hits: Sequence[SearchHit]) -> list[ChatMessage
     ]
 
 
-def parse_reply(text: str) -> tuple[bool, str, list[int]]:
-    """Read the model's JSON reply, tolerating code fences and surrounding text."""
+def parse_json_object(text: str) -> dict:
+    """Find the JSON object in a model reply, tolerating code fences and surrounding text."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise AnswerError("no JSON object in the reply")
@@ -76,6 +76,14 @@ def parse_reply(text: str) -> tuple[bool, str, list[int]]:
         data = json.loads(text[start : end + 1])
     except json.JSONDecodeError as error:
         raise AnswerError("invalid JSON in the reply") from error
+    if not isinstance(data, dict):
+        raise AnswerError("the reply is not a JSON object")
+    return data
+
+
+def parse_reply(text: str) -> tuple[bool, str, list[int]]:
+    """Read the model's answer reply."""
+    data = parse_json_object(text)
     answerable, answer, citations = (
         data.get("answerable"),
         data.get("answer", ""),

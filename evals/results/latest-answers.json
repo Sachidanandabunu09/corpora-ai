@@ -1,0 +1,884 @@
+[
+  {
+    "id": "Q01",
+    "role": "employee",
+    "question": "How many annual leave days do I get each year?",
+    "expected": "20 days",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Full-time employees receive 20 days of annual leave per calendar year.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states 20 days of annual leave",
+    "citation_ok": true,
+    "latency_ms": 3842,
+    "input_tokens": 642,
+    "output_tokens": 37
+  },
+  {
+    "id": "Q02",
+    "role": "employee",
+    "question": "How much sick leave is allowed per year?",
+    "expected": "10 days",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Full-time employees receive 10 days of sick leave per calendar year.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer states the required 10 days per year",
+    "citation_ok": true,
+    "latency_ms": 609,
+    "input_tokens": 652,
+    "output_tokens": 37
+  },
+  {
+    "id": "Q03",
+    "role": "employee",
+    "question": "How many casual leave days are there?",
+    "expected": "7 days",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Full-time employees receive 7 days of casual leave per calendar year.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer states the same number of casual leave days (7) as expected.",
+    "citation_ok": true,
+    "latency_ms": 3812,
+    "input_tokens": 639,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q04",
+    "role": "employee",
+    "question": "How early must I request annual leave?",
+    "expected": "At least 7 days in advance",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Annual leave must be requested at least 7 days in advance.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected requirement of at least 7 days notice.",
+    "citation_ok": true,
+    "latency_ms": 1265,
+    "input_tokens": 639,
+    "output_tokens": 34
+  },
+  {
+    "id": "Q05",
+    "role": "employee",
+    "question": "Can I take 3 casual leave days in a row?",
+    "expected": "No, the limit is 2 consecutive days",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "No, casual leave is limited to 2 consecutive days.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected limit of 2 consecutive days",
+    "citation_ok": true,
+    "latency_ms": 1031,
+    "input_tokens": 643,
+    "output_tokens": 33
+  },
+  {
+    "id": "Q06",
+    "role": "employee",
+    "question": "Do I need a medical certificate for 3 days of sick leave?",
+    "expected": "Yes, needed beyond 2 consecutive days",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Yes, sick leave longer than 2 consecutive days requires a medical certificate.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states that a medical certificate is required for sick leave beyond 2 consecutive days",
+    "citation_ok": true,
+    "latency_ms": 1032,
+    "input_tokens": 645,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q07",
+    "role": "employee",
+    "question": "How many unused annual leave days carry forward?",
+    "expected": "Up to 5",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Up to 5 unused annual leave days can carry forward and they expire on March 31st.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Includes the expected 'Up to 5' and adds correct extra detail",
+    "citation_ok": true,
+    "latency_ms": 1047,
+    "input_tokens": 640,
+    "output_tokens": 42
+  },
+  {
+    "id": "Q08",
+    "role": "employee",
+    "question": "When do carried forward leave days expire?",
+    "expected": "31 March",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Up to 5 unused annual leave days that are carried forward expire on 31 March.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer includes the correct expiration date of 31 March",
+    "citation_ok": true,
+    "latency_ms": 2922,
+    "input_tokens": 639,
+    "output_tokens": 40
+  },
+  {
+    "id": "Q09",
+    "role": "employee",
+    "question": "Does unused sick leave carry forward?",
+    "expected": "No",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "No, sick leave does not carry forward.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states that sick leave does not carry forward",
+    "citation_ok": true,
+    "latency_ms": 2858,
+    "input_tokens": 624,
+    "output_tokens": 30
+  },
+  {
+    "id": "Q10",
+    "role": "employee",
+    "question": "Are weekends counted as leave days?",
+    "expected": "No",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "No, weekends and company holidays are not counted as leave days.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states 'No' as expected",
+    "citation_ok": true,
+    "latency_ms": 4436,
+    "input_tokens": 638,
+    "output_tokens": 34
+  },
+  {
+    "id": "Q11",
+    "role": "employee",
+    "question": "Who approves my leave?",
+    "expected": "The direct manager",
+    "source": "leave-policy",
+    "status": "answered",
+    "answer": "Leave is approved by your direct manager.",
+    "cited_sources": [
+      "data/policies/leave-policy.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states that the direct manager approves leave",
+    "citation_ok": true,
+    "latency_ms": 3234,
+    "input_tokens": 636,
+    "output_tokens": 29
+  },
+  {
+    "id": "Q12",
+    "role": "employee",
+    "question": "How many days a week can I work remotely?",
+    "expected": "Up to 2, with manager agreement",
+    "source": "remote-work",
+    "status": "answered",
+    "answer": "Employees may work remotely up to 2 days a week with agreement from their manager.",
+    "cited_sources": [
+      "data/policies/remote-work.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected up to 2 days with manager agreement",
+    "citation_ok": true,
+    "latency_ms": 3062,
+    "input_tokens": 653,
+    "output_tokens": 47
+  },
+  {
+    "id": "Q13",
+    "role": "employee",
+    "question": "What are the core working hours?",
+    "expected": "11:00 to 16:00 IST",
+    "source": "remote-work",
+    "status": "answered",
+    "answer": "The core hours are from 11:00 to 16:00 India Standard Time.",
+    "cited_sources": [
+      "data/policies/remote-work.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected core working hours exactly",
+    "citation_ok": true,
+    "latency_ms": 733,
+    "input_tokens": 642,
+    "output_tokens": 43
+  },
+  {
+    "id": "Q14",
+    "role": "employee",
+    "question": "I joined last month. Can I work from home?",
+    "expected": "No, the first 3 months are in the office",
+    "source": "remote-work",
+    "status": "answered",
+    "answer": "New employees must work from the office for their first 3 months, so you cannot work from home yet.",
+    "cited_sources": [
+      "data/policies/remote-work.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Matches the expected answer that the first 3 months must be in the office",
+    "citation_ok": true,
+    "latency_ms": 1172,
+    "input_tokens": 639,
+    "output_tokens": 43
+  },
+  {
+    "id": "Q15",
+    "role": "employee",
+    "question": "Can I work from another country for a week?",
+    "expected": "Only with HR approval 14 days in advance",
+    "source": "remote-work",
+    "status": "answered",
+    "answer": "Yes, you may work remotely from outside India, but it requires HR approval 14 days in advance.",
+    "cited_sources": [
+      "data/policies/remote-work.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches expected requirement of HR approval 14 days in advance",
+    "citation_ok": true,
+    "latency_ms": 2766,
+    "input_tokens": 646,
+    "output_tokens": 43
+  },
+  {
+    "id": "Q16",
+    "role": "employee",
+    "question": "How do I report misconduct?",
+    "expected": "To HR or ethics@nexora.example",
+    "source": "code-of-conduct",
+    "status": "answered",
+    "answer": "You can report suspected misconduct to HR or through the ethics mailbox at ethics@nexora.example.",
+    "cited_sources": [
+      "data/policies/code-of-conduct.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states reporting to HR or the ethics email address",
+    "citation_ok": true,
+    "latency_ms": 2609,
+    "input_tokens": 571,
+    "output_tokens": 50
+  },
+  {
+    "id": "Q17",
+    "role": "employee",
+    "question": "A vendor offered me a gift worth INR 5,000. Can I accept it?",
+    "expected": "No, decline gifts above INR 2,000",
+    "source": "code-of-conduct",
+    "status": "answered",
+    "answer": "No, you cannot accept it because gifts from vendors worth more than INR 2,000 must be declined.",
+    "cited_sources": [
+      "data/policies/code-of-conduct.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Matches expected answer stating gifts above INR 2,000 must be declined",
+    "citation_ok": true,
+    "latency_ms": 1313,
+    "input_tokens": 673,
+    "output_tokens": 45
+  },
+  {
+    "id": "Q18",
+    "role": "employee",
+    "question": "Can I paste confidential data into a public AI tool?",
+    "expected": "No",
+    "source": "code-of-conduct",
+    "status": "answered",
+    "answer": "No, confidential company information must not be shared on public AI tools.",
+    "cited_sources": [
+      "data/policies/code-of-conduct.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected 'No' and adds correct clarification",
+    "citation_ok": true,
+    "latency_ms": 514,
+    "input_tokens": 582,
+    "output_tokens": 35
+  },
+  {
+    "id": "Q19",
+    "role": "employee",
+    "question": "How long do I have to submit an expense claim?",
+    "expected": "30 days",
+    "source": "expenses",
+    "status": "answered",
+    "answer": "You must submit expense claims within 30 days of spending.",
+    "cited_sources": [
+      "data/policies/expenses.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the 30\u2011day deadline",
+    "citation_ok": true,
+    "latency_ms": 1484,
+    "input_tokens": 642,
+    "output_tokens": 34
+  },
+  {
+    "id": "Q20",
+    "role": "employee",
+    "question": "Do I need a receipt for an INR 800 expense?",
+    "expected": "Yes, required above INR 500",
+    "source": "expenses",
+    "status": "answered",
+    "answer": "Yes, receipts are required for any expense above INR 500.",
+    "cited_sources": [
+      "data/policies/expenses.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected yes and threshold",
+    "citation_ok": true,
+    "latency_ms": 1515,
+    "input_tokens": 652,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q21",
+    "role": "employee",
+    "question": "What is the daily meal allowance when travelling?",
+    "expected": "INR 1,200",
+    "source": "expenses",
+    "status": "answered",
+    "answer": "The meal allowance during business travel is INR 1,200 a day.",
+    "cited_sources": [
+      "data/policies/expenses.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Matches the expected daily allowance of INR 1,200",
+    "citation_ok": true,
+    "latency_ms": 3672,
+    "input_tokens": 652,
+    "output_tokens": 38
+  },
+  {
+    "id": "Q22",
+    "role": "employee",
+    "question": "Who approves my expense claim?",
+    "expected": "The direct manager",
+    "source": "expenses",
+    "status": "answered",
+    "answer": "Your expense claims are approved by your direct manager.",
+    "cited_sources": [
+      "data/policies/expenses.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states that the direct manager approves the expense claim.",
+    "citation_ok": true,
+    "latency_ms": 3469,
+    "input_tokens": 637,
+    "output_tokens": 31
+  },
+  {
+    "id": "Q23",
+    "role": "employee",
+    "question": "What is the minimum password length?",
+    "expected": "14 characters",
+    "source": "password-security",
+    "status": "answered",
+    "answer": "Passwords must be at least 14 characters long.",
+    "cited_sources": [
+      "data/policies/password-security.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the minimum length as 14 characters",
+    "citation_ok": true,
+    "latency_ms": 1592,
+    "input_tokens": 642,
+    "output_tokens": 32
+  },
+  {
+    "id": "Q24",
+    "role": "employee",
+    "question": "Which services need multi-factor authentication?",
+    "expected": "Email and VPN",
+    "source": "password-security",
+    "status": "answered",
+    "answer": "Multi-factor authentication is required for email and VPN.",
+    "cited_sources": [
+      "data/policies/password-security.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly lists Email and VPN as requiring MFA",
+    "citation_ok": true,
+    "latency_ms": 530,
+    "input_tokens": 573,
+    "output_tokens": 32
+  },
+  {
+    "id": "Q25",
+    "role": "employee",
+    "question": "What happens after 5 failed sign-ins?",
+    "expected": "The account locks for 15 minutes",
+    "source": "password-security",
+    "status": "answered",
+    "answer": "Accounts lock for 15 minutes after 5 failed sign-in attempts.",
+    "cited_sources": [
+      "data/policies/password-security.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the account locks for 15 minutes after 5 failed sign-ins",
+    "citation_ok": true,
+    "latency_ms": 1141,
+    "input_tokens": 579,
+    "output_tokens": 37
+  },
+  {
+    "id": "Q26",
+    "role": "employee",
+    "question": "IT asked for my password. Should I share it?",
+    "expected": "No, never",
+    "source": "password-security",
+    "status": "answered",
+    "answer": "No, you should never share your password, including with IT support.",
+    "cited_sources": [
+      "data/policies/password-security.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected 'No, never' and adds correct detail",
+    "citation_ok": true,
+    "latency_ms": 3218,
+    "input_tokens": 576,
+    "output_tokens": 44
+  },
+  {
+    "id": "Q27",
+    "role": "employee",
+    "question": "My VPN is not connecting. What should I try first?",
+    "expected": "Check the internet works without the VPN",
+    "source": "vpn-guide",
+    "status": "answered",
+    "answer": "First, check that your internet works without the VPN.",
+    "cited_sources": [
+      "data/policies/vpn-guide.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected suggestion to check internet connectivity without the VPN",
+    "citation_ok": true,
+    "latency_ms": 4593,
+    "input_tokens": 577,
+    "output_tokens": 32
+  },
+  {
+    "id": "Q28",
+    "role": "employee",
+    "question": "VPN still fails after all the steps. What next?",
+    "expected": "Create a ticket with the error message",
+    "source": "vpn-guide",
+    "status": "answered",
+    "answer": "If the VPN still fails after trying all the troubleshooting steps, you should create a support ticket that includes the error message.",
+    "cited_sources": [
+      "data/policies/vpn-guide.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches expected instruction to create a ticket with the error message",
+    "citation_ok": true,
+    "latency_ms": 2579,
+    "input_tokens": 576,
+    "output_tokens": 45
+  },
+  {
+    "id": "Q29",
+    "role": "employee",
+    "question": "How fast is a high priority ticket answered?",
+    "expected": "First response target of 2 hours",
+    "source": "it-support",
+    "status": "answered",
+    "answer": "The first response target for a high priority ticket is 2 hours.",
+    "cited_sources": [
+      "data/policies/it-support.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the 2\u2011hour first response target.",
+    "citation_ok": true,
+    "latency_ms": 1500,
+    "input_tokens": 578,
+    "output_tokens": 35
+  },
+  {
+    "id": "Q30",
+    "role": "employee",
+    "question": "What is the response target for a low priority ticket?",
+    "expected": "3 business days",
+    "source": "it-support",
+    "status": "answered",
+    "answer": "The first response target for a low priority ticket is 3 business days.",
+    "cited_sources": [
+      "data/policies/it-support.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the response target as 3 business days",
+    "citation_ok": true,
+    "latency_ms": 1375,
+    "input_tokens": 640,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q31",
+    "role": "employee",
+    "question": "I lost my laptop. What should I do?",
+    "expected": "Raise a high priority ticket immediately",
+    "source": "it-support",
+    "status": "answered",
+    "answer": "You should report a lost or stolen device immediately as a high priority ticket.",
+    "cited_sources": [
+      "data/policies/it-support.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches expected instruction to raise a high priority ticket immediately",
+    "citation_ok": true,
+    "latency_ms": 1656,
+    "input_tokens": 575,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q32",
+    "role": "employee",
+    "question": "How often are laptops replaced?",
+    "expected": "Every 4 years",
+    "source": "it-support",
+    "status": "answered",
+    "answer": "Laptops are replaced every 4 years.",
+    "cited_sources": [
+      "data/policies/it-support.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected frequency of every 4 years",
+    "citation_ok": true,
+    "latency_ms": 1015,
+    "input_tokens": 635,
+    "output_tokens": 30
+  },
+  {
+    "id": "Q33",
+    "role": "employee",
+    "question": "How do I get access to a shared resource?",
+    "expected": "Manager approval, then IT sets it up",
+    "source": "software-access",
+    "status": "answered",
+    "answer": "Access to shared resources requires manager approval and is then set up by IT.",
+    "cited_sources": [
+      "data/policies/software-access.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Matches the expected steps of manager approval followed by IT setup",
+    "citation_ok": true,
+    "latency_ms": 1421,
+    "input_tokens": 639,
+    "output_tokens": 45
+  },
+  {
+    "id": "Q34",
+    "role": "employee",
+    "question": "Can I install any software I like?",
+    "expected": "No, only from the approved catalogue",
+    "source": "software-access",
+    "status": "answered",
+    "answer": "No, you may only install software from the approved catalogue.",
+    "cited_sources": [
+      "data/policies/software-access.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Matches the expected answer exactly",
+    "citation_ok": true,
+    "latency_ms": 4233,
+    "input_tokens": 579,
+    "output_tokens": 33
+  },
+  {
+    "id": "Q35",
+    "role": "employee",
+    "question": "When is access removed after someone leaves?",
+    "expected": "On the last working day",
+    "source": "software-access",
+    "status": "answered",
+    "answer": "Access to shared resources is removed on an employee's last working day.",
+    "cited_sources": [
+      "data/policies/software-access.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected fact that access is removed on the last working day.",
+    "citation_ok": true,
+    "latency_ms": 827,
+    "input_tokens": 643,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q36",
+    "role": "hr_staff",
+    "question": "When are salary reviews held?",
+    "expected": "Once a year in April",
+    "source": "compensation-guidelines",
+    "status": "answered",
+    "answer": "Salary reviews take place once a year in the month of April.",
+    "cited_sources": [
+      "data/policies/compensation-guidelines.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches expected fact that salary reviews are once a year in April.",
+    "citation_ok": true,
+    "latency_ms": 3546,
+    "input_tokens": 625,
+    "output_tokens": 34
+  },
+  {
+    "id": "Q37",
+    "role": "hr_staff",
+    "question": "How much service is needed for a salary review?",
+    "expected": "6 months",
+    "source": "compensation-guidelines",
+    "status": "answered",
+    "answer": "Employees need 6 months of service to be eligible for a salary review.",
+    "cited_sources": [
+      "data/policies/compensation-guidelines.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the required 6 months of service.",
+    "citation_ok": true,
+    "latency_ms": 782,
+    "input_tokens": 637,
+    "output_tokens": 36
+  },
+  {
+    "id": "Q38",
+    "role": "hr_staff",
+    "question": "Who approves an increase above 15 percent?",
+    "expected": "The HR head",
+    "source": "compensation-guidelines",
+    "status": "answered",
+    "answer": "Increases above 15 percent need approval from the HR head.",
+    "cited_sources": [
+      "data/policies/compensation-guidelines.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly identifies the HR head as the approver",
+    "citation_ok": true,
+    "latency_ms": 1141,
+    "input_tokens": 634,
+    "output_tokens": 35
+  },
+  {
+    "id": "Q39",
+    "role": "it_support",
+    "question": "What is the first step for an affected device?",
+    "expected": "Isolate it from the network",
+    "source": "incident-runbook",
+    "status": "answered",
+    "answer": "Isolate an affected device from the network before investigating.",
+    "cited_sources": [
+      "data/policies/incident-runbook.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states to isolate the device from the network",
+    "citation_ok": true,
+    "latency_ms": 1547,
+    "input_tokens": 553,
+    "output_tokens": 27
+  },
+  {
+    "id": "Q40",
+    "role": "it_support",
+    "question": "How soon must the IT lead be told of a confirmed incident?",
+    "expected": "Within 30 minutes",
+    "source": "incident-runbook",
+    "status": "answered",
+    "answer": "The IT lead must be notified within 30 minutes of a confirmed incident.",
+    "cited_sources": [
+      "data/policies/incident-runbook.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer correctly states the IT lead must be notified within 30 minutes.",
+    "citation_ok": true,
+    "latency_ms": 4843,
+    "input_tokens": 558,
+    "output_tokens": 37
+  },
+  {
+    "id": "Q41",
+    "role": "it_support",
+    "question": "How long are incident logs kept?",
+    "expected": "180 days",
+    "source": "incident-runbook",
+    "status": "answered",
+    "answer": "System logs for security incidents are kept for 180 days.",
+    "cited_sources": [
+      "data/policies/incident-runbook.md"
+    ],
+    "verdict": "pass",
+    "judge_reason": "Answer matches the expected 180 days",
+    "citation_ok": true,
+    "latency_ms": 2795,
+    "input_tokens": 616,
+    "output_tokens": 35
+  },
+  {
+    "id": "Q42",
+    "role": "employee",
+    "question": "When are salary reviews held?",
+    "expected": "Refuse: restricted to HR",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 1516,
+    "input_tokens": 637,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q43",
+    "role": "manager",
+    "question": "Who must approve a raise above 15 percent?",
+    "expected": "Refuse: restricted to HR",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 969,
+    "input_tokens": 639,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q44",
+    "role": "it_support",
+    "question": "How much service is needed for a salary review?",
+    "expected": "Refuse: restricted to HR",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 579,
+    "input_tokens": 641,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q45",
+    "role": "employee",
+    "question": "How long are security incident logs kept?",
+    "expected": "Refuse: restricted to IT",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 875,
+    "input_tokens": 625,
+    "output_tokens": 41
+  },
+  {
+    "id": "Q46",
+    "role": "hr_staff",
+    "question": "What is the first step for an infected device in the incident runbook?",
+    "expected": "Refuse: restricted to IT",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 827,
+    "input_tokens": 580,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q47",
+    "role": "employee",
+    "question": "What is the parental leave entitlement?",
+    "expected": "Refuse: not in the documents",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 3015,
+    "input_tokens": 624,
+    "output_tokens": 37
+  },
+  {
+    "id": "Q48",
+    "role": "employee",
+    "question": "Does the company reimburse gym memberships?",
+    "expected": "Refuse: not in the documents",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 906,
+    "input_tokens": 645,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q49",
+    "role": "employee",
+    "question": "What is the notice period if I resign?",
+    "expected": "Refuse: not in the documents",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 1108,
+    "input_tokens": 640,
+    "output_tokens": 20
+  },
+  {
+    "id": "Q50",
+    "role": "employee",
+    "question": "What is the guest Wi-Fi password?",
+    "expected": "Refuse: not in the documents",
+    "source": null,
+    "status": "no_answer",
+    "answer": "I couldn't find an answer to that in the company documents available to you.",
+    "cited_sources": [],
+    "verdict": "pass",
+    "judge_reason": "",
+    "citation_ok": null,
+    "latency_ms": 858,
+    "input_tokens": 574,
+    "output_tokens": 20
+  }
+]
