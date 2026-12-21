@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     embedding_query_template: str = "task: search result | query: {text}"
     retrieval_limit: int = 5
+    pending_action_minutes: int = 15
     # Similarity alone cannot tell answerable from unanswerable questions (see P2.4), so this
     # floor stays off by default and the model decides whether the sources contain the answer.
     min_retrieval_score: float = 0.0

@@ -77,6 +77,57 @@ def balances(session: Session, user_id: uuid.UUID, year: int) -> list[BalanceVie
     ]
 
 
+@dataclass(frozen=True)
+class LeavePlan:
+    """What applying would do, worked out without writing anything."""
+
+    days: int
+    warnings: list[str]
+    available_before: int
+    approver_id: uuid.UUID
+
+
+def plan(
+    session: Session,
+    user: User,
+    *,
+    leave_type: str,
+    start_date: date,
+    end_date: date,
+    today: date,
+    holidays: frozenset[date] = COMPANY_HOLIDAYS,
+    lock: bool = False,
+) -> LeavePlan:
+    """Check every rule for a request. Raises LeaveRuleError if it would be refused."""
+    if user.manager_id is None:
+        raise LeaveRuleError(
+            "no_approver", "You have no manager set, so there is nobody to approve this request."
+        )
+    check = check_dates(leave_type, start_date, end_date, today, holidays)
+    balance = _balance_row(session, user.id, leave_type, start_date.year, lock=lock)
+    overlap = session.scalar(
+        select(LeaveRequest.id).where(
+            LeaveRequest.user_id == user.id,
+            LeaveRequest.status.in_(["pending", "approved"]),
+            LeaveRequest.start_date <= end_date,
+            LeaveRequest.end_date >= start_date,
+        )
+    )
+    if overlap:
+        raise LeaveRuleError(
+            "overlap", "You already have leave requested for some of these dates.", 409
+        )
+    used = _pending_days(session, user.id, leave_type, start_date.year)
+    available = balance.total_days - balance.used_days - used
+    if check.days > available:
+        raise LeaveRuleError(
+            "balance_insufficient",
+            f"You have {available} {leave_type} leave days available but asked for {check.days}.",
+            409,
+        )
+    return LeavePlan(check.days, check.warnings, available, user.manager_id)
+
+
 def apply(
     session: Session,
     user: User,
@@ -98,38 +149,16 @@ def apply(
     if existing:
         return _repeat(existing, leave_type, start_date, end_date, reason)
 
-    if user.manager_id is None:
-        raise LeaveRuleError(
-            "no_approver", "You have no manager set, so there is nobody to approve this request."
-        )
-    check = check_dates(leave_type, start_date, end_date, today, holidays)
-
-    balance = _balance_row(
-        session, user.id, leave_type, start_date.year, lock=True
-    )  # serialises concurrent requests
-    overlap = session.scalar(
-        select(LeaveRequest.id).where(
-            LeaveRequest.user_id == user.id,
-            LeaveRequest.status.in_(["pending", "approved"]),
-            LeaveRequest.start_date <= end_date,
-            LeaveRequest.end_date >= start_date,
-        )
+    check = plan(
+        session,
+        user,
+        leave_type=leave_type,
+        start_date=start_date,
+        end_date=end_date,
+        today=today,
+        holidays=holidays,
+        lock=True,  # the lock serialises concurrent requests
     )
-    if overlap:
-        raise LeaveRuleError(
-            "overlap", "You already have leave requested for some of these dates.", 409
-        )
-    available = (
-        balance.total_days
-        - balance.used_days
-        - _pending_days(session, user.id, leave_type, start_date.year)
-    )
-    if check.days > available:
-        raise LeaveRuleError(
-            "balance_insufficient",
-            f"You have {available} {leave_type} leave days available but asked for {check.days}.",
-            409,
-        )
 
     request = LeaveRequest(
         user_id=user.id,
