@@ -19,11 +19,12 @@ from app.agents.leave_graph import (
     resume_leave_run,
     start_leave_run,
 )
-from app.api.providers import get_chat_model, get_checkpointer
+from app.api.providers import get_chat_model, get_checkpointer, get_embedder
 from app.core import clock
 from app.domain.ports import ProviderError
 from app.main import app
 from tests.conftest import TEST_DATABASE_URL
+from tests.fakes import FakeEmbedder
 from tests.test_answering import StubChat
 from tests.test_auth import auth
 
@@ -104,7 +105,7 @@ def test_workflow_pauses_for_confirmation_without_writing_a_request(session: Ses
     assert count(session, LeaveRequest) == 0
     action = session.scalar(select(PendingAction))
     assert (action.status, action.action) == ("pending", "leave.apply")
-    assert action.params["leave"][
+    assert action.params["payload"][
         "start_date"
     ] == "2027-01-11" and action.expires_at > datetime.now(UTC)
 
@@ -119,7 +120,7 @@ def test_confirming_submits_exactly_one_request_and_verifies_it(session: Session
     assert done.status == "done" and "waiting for approval from Vikram Shah" in done.reply
     request = session.scalar(select(LeaveRequest))
     assert (request.status, request.days, request.reason) == ("pending", 3, "Family trip")
-    assert str(request.id) == done.request_id and request.idempotency_key.startswith("assistant-")
+    assert str(request.id) == done.result_id and request.idempotency_key.startswith("assistant-")
     session.expire_all()
     assert session.scalar(select(PendingAction)).status == "executed"
     actions = set(session.scalars(select(AuditLog.action)))
@@ -256,6 +257,7 @@ def overrides(monkeypatch: pytest.MonkeyPatch):
     def install(*replies):
         app.dependency_overrides[get_chat_model] = lambda: chat
         app.dependency_overrides[get_checkpointer] = lambda: saver
+        app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
         chat = StubChat(*replies)
         return chat
 
@@ -279,14 +281,14 @@ def test_api_asks_then_submits_after_confirmation(
     assert proposal.status_code == 200
     body = proposal.json()
     assert (
-        body["status"] == "needs_confirmation" and body["action_id"] and body["request_id"] is None
+        body["status"] == "needs_confirmation" and body["action_id"] and body["result_id"] is None
     )
     assert count(session, LeaveRequest) == 0
 
     confirmed = client.post(f"/api/v1/actions/{body['action_id']}/confirm", headers=auth(client))
     assert confirmed.status_code == 200 and confirmed.json()["status"] == "done"
     assert (
-        confirmed.json()["request_id"]
+        confirmed.json()["result_id"]
         and confirmed.json()["conversation_id"] == body["conversation_id"]
     )
     assert count(session, LeaveRequest) == 1
@@ -342,7 +344,10 @@ def test_api_changed_parameters_are_caught_by_the_fingerprint(
     overrides(draft_reply())
     action_id = assistant(client).json()["action_id"]
     action = session.get(PendingAction, uuid.UUID(action_id))
-    action.params = {**action.params, "leave": {**action.params["leave"], "end_date": "2027-01-29"}}
+    action.params = {
+        **action.params,
+        "payload": {**action.params["payload"], "end_date": "2027-01-29"},
+    }
     session.commit()
 
     response = client.post(f"/api/v1/actions/{action_id}/confirm", headers=auth(client))
@@ -351,7 +356,7 @@ def test_api_changed_parameters_are_caught_by_the_fingerprint(
         response.status_code == 409 and response.json()["error"]["code"] == "integrity_check_failed"
     )
     assert count(session, LeaveRequest) == 0
-    assert "assistant.leave.tampered" in set(session.scalars(select(AuditLog.action)))
+    assert "assistant.tampered" in set(session.scalars(select(AuditLog.action)))
 
 
 @pytest.mark.usefixtures("seeded")

@@ -10,10 +10,13 @@ from psycopg_pool import ConnectionPool
 
 from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
+from app.adapters.vector.pgvector import PgVectorStore
 from app.agents.leave_graph import build_leave_graph
+from app.agents.ticket_graph import build_ticket_graph
 from app.core import clock
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.domain.answering import Answer, answer_question
 from app.domain.ports import ChatModel, Embedder
 
 
@@ -58,14 +61,50 @@ def get_checkpointer() -> Any:
     return _checkpointer()
 
 
-def get_leave_graph(
+class GraphRegistry:
+    """Builds each workflow on demand, with the same model and saved-state store."""
+
+    def __init__(self, chat: ChatModel, checkpointer: Any, embedder: Embedder) -> None:
+        self.chat, self.checkpointer, self.embedder = chat, checkpointer, embedder
+
+    def leave(self) -> Any:
+        return build_leave_graph(
+            chat=self.chat,
+            session_factory=SessionLocal,
+            today_fn=lambda: clock.today(),
+            checkpointer=self.checkpointer,
+            confirmation_minutes=settings.pending_action_minutes,
+        )
+
+    def ticket(self) -> Any:
+        def troubleshoot(question: str, roles: list[str]) -> Answer:
+            with SessionLocal() as session:
+                return answer_question(
+                    question,
+                    roles,
+                    embedder=self.embedder,
+                    store=PgVectorStore(session),
+                    chat=self.chat,
+                    limit=settings.retrieval_limit,
+                    min_score=settings.min_retrieval_score,
+                )
+
+        return build_ticket_graph(
+            chat=self.chat,
+            session_factory=SessionLocal,
+            troubleshoot=troubleshoot,
+            checkpointer=self.checkpointer,
+            confirmation_minutes=settings.pending_action_minutes,
+        )
+
+    def for_action(self, action_name: str) -> Any:
+        builders = {"leave.apply": self.leave, "ticket.create": self.ticket}
+        return builders[action_name]()
+
+
+def get_graphs(
     chat: Annotated[ChatModel, Depends(get_chat_model)],
     checkpointer: Annotated[Any, Depends(get_checkpointer)],
-) -> Any:
-    return build_leave_graph(
-        chat=chat,
-        session_factory=SessionLocal,
-        today_fn=lambda: clock.today(),
-        checkpointer=checkpointer,
-        confirmation_minutes=settings.pending_action_minutes,
-    )
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+) -> GraphRegistry:
+    return GraphRegistry(chat, checkpointer, embedder)

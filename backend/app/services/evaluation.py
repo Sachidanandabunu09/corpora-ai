@@ -220,3 +220,41 @@ def evaluate_answers(
         results.append(result)
         progress(f"{item['id']} {result.verdict}")
     return AnswerEvaluation(results)
+
+
+# ---------------------------------------------------------------------------------------
+# Routing evaluation: does the supervisor send each message to the right place?
+# ---------------------------------------------------------------------------------------
+
+
+@dataclass
+class RoutingScores:
+    total: int = 0
+    correct: int = 0
+    wrong: list[str] = field(default_factory=list)  # "R03: expected a, got b: message"
+
+    @property
+    def accuracy(self) -> float:
+        return self.correct / self.total if self.total else 0.0
+
+
+def evaluate_routing(
+    cases: list[dict],
+    route_fn: Callable[[str, str | None], str],
+    *,
+    delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> RoutingScores:
+    scores = RoutingScores()
+    for index, case in enumerate(cases):
+        if index and delay_seconds:
+            sleep(delay_seconds)
+        got = route_fn(case["message"], case["active_task"])
+        scores.total += 1
+        if got == case["expected"]:
+            scores.correct += 1
+        else:
+            scores.wrong.append(
+                f"{case['id']}: expected {case['expected']}, got {got}: {case['message']}"
+            )
+    return scores

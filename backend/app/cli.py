@@ -7,6 +7,7 @@ Try a search as a user:    uv run python -m app.cli search EMAIL "question"
 Measure retrieval:         uv run python -m app.cli eval-retrieval
 Ask as a user:             uv run python -m app.cli ask EMAIL "question"
 Measure answers:           uv run python -m app.cli eval-answers [--delay SECONDS] [--limit N]
+Measure routing:           uv run python -m app.cli eval-routing
 """
 
 import json
@@ -21,6 +22,7 @@ from app.adapters.db.seed import seed
 from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
 from app.adapters.vector.pgvector import PgVectorStore
+from app.agents.supervisor import route_message
 from app.core.config import settings
 from app.domain.answering import AnswerError, answer_question
 from app.domain.ports import ChatMessage, ProviderError
@@ -28,12 +30,14 @@ from app.domain.retrieval import retrieve
 from app.services.evaluation import (
     evaluate_answers,
     evaluate_retrieval,
+    evaluate_routing,
     load_questions,
     wilson_interval,
 )
 from app.services.ingestion import REPO_ROOT, ingest_directory
 
-USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N]"
+ROUTING_DELAY = 1.0  # seconds between model calls, to respect free-tier limits
+USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing"
 
 
 def run_seed() -> int:
@@ -263,6 +267,25 @@ def run_eval_answers(args: list[str]) -> int:
     return 0
 
 
+def run_eval_routing() -> int:
+    """Check the supervisor on the labelled messages in evals/routing.jsonl (one model call each)."""
+    try:
+        model = build_chat_model(settings)
+        cases = load_questions(REPO_ROOT / "evals" / "routing.jsonl")
+        scores = evaluate_routing(
+            cases,
+            lambda message, task: route_message(model, message, task),
+            delay_seconds=ROUTING_DELAY,
+        )
+    except (ConfigError, ProviderError) as error:
+        print(f"Evaluation stopped: {error}")
+        return 1
+    print(f"Routing accuracy: {_percent(scores.correct, scores.total)}   target: 95%+")
+    for line in scores.wrong:
+        print(f"  wrong: {line}")
+    return 0
+
+
 def run_eval_retrieval() -> int:
     """Recall@5 and mean reciprocal rank on the 50 test questions (answerable ones only)."""
     try:
@@ -285,7 +308,12 @@ def run_eval_retrieval() -> int:
 
 
 def main(argv: list[str]) -> int:
-    simple = {"seed": run_seed, "smoke": run_smoke, "eval-retrieval": run_eval_retrieval}
+    simple = {
+        "seed": run_seed,
+        "smoke": run_smoke,
+        "eval-retrieval": run_eval_retrieval,
+        "eval-routing": run_eval_routing,
+    }
     with_args = {
         "ingest": run_ingest,
         "search": run_search,

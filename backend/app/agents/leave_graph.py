@@ -8,28 +8,37 @@ workflow pauses at the confirmation gate and its state is saved by the checkpoin
 the employee can confirm later, even after the server restarts.
 """
 
-import hashlib
 import json
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
 from app.adapters.db.models import LeaveRequest, PendingAction, User
+from app.agents.common import (
+    DONE,
+    FAILED,
+    NEEDS_INPUT,
+    REFUSED,
+    NotWaitingError,
+    Outcome,
+    confirm_gate,
+    create_pending_action,
+    make_cancel_node,
+    resume_run,
+    route_after_gate,
+    start_run,
+    stop_if_decided,
+)
 from app.domain.answering import AnswerError, parse_json_object
 from app.domain.leave import LEAVE_TYPES, LeaveRuleError
 from app.domain.ports import ChatMessage, ChatModel
 from app.services import leave as leave_service
 
-NEEDS_INPUT, REFUSED, NEEDS_CONFIRMATION = "needs_input", "refused", "needs_confirmation"
-DONE, CANCELLED, FAILED = "done", "cancelled", "failed"
 REQUIRED = ("leave_type", "start_date", "end_date")
 LABELS = {
     "leave_type": "the type of leave (annual, sick or casual)",
@@ -60,20 +69,9 @@ class LeaveState(TypedDict, total=False):
     action_id: str
     summary: str
     approved: bool
-    request_id: str
+    result_id: str
     status: str
     reply: str
-
-
-@dataclass(frozen=True)
-class Outcome:
-    thread_id: str
-    status: str
-    reply: str
-    draft: dict[str, Any]
-    action_id: str | None = None
-    summary: str | None = None
-    request_id: str | None = None
 
 
 def clean_draft(raw: Any) -> dict[str, Any]:
@@ -96,14 +94,6 @@ def clean_draft(raw: Any) -> dict[str, Any]:
 
 def describe_day(day: str) -> str:
     return date.fromisoformat(day).strftime("%a %d %b %Y")
-
-
-def params_hash(user_id: str, leave: dict[str, Any]) -> str:
-    """Fingerprint of exactly what the employee agreed to."""
-    canonical = json.dumps(
-        {"action": "leave.apply", "user_id": user_id, "leave": leave}, sort_keys=True
-    )
-    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def build_leave_graph(
@@ -188,56 +178,14 @@ def build_leave_graph(
         )
         if plan["warnings"]:
             summary += " " + " ".join(plan["warnings"])
-        with session_factory() as session:
-            action = session.scalar(
-                select(PendingAction).where(
-                    PendingAction.params["thread_id"].astext == state["thread_id"]
-                )
-            )
-            if action is None:  # this step can run again after a crash, so do not add a second row
-                action = PendingAction(
-                    user_id=uuid.UUID(state["user_id"]),
-                    conversation_id=uuid.UUID(state["conversation_id"]),
-                    action="leave.apply",
-                    params={"thread_id": state["thread_id"], "leave": leave},
-                    params_hash=params_hash(state["user_id"], leave),
-                    status="pending",
-                    expires_at=datetime.now(UTC) + timedelta(minutes=confirmation_minutes),
-                )
-                session.add(action)
-                audit.record(
-                    action="assistant.leave.proposed",
-                    outcome=audit.SUCCESS,
-                    target_type="pending_action",
-                    target_id=str(action.id),
-                    actor_id=action.user_id,
-                    session=session,
-                )
-                session.commit()
-            return {"action_id": str(action.id), "summary": summary}
-
-    def confirm_gate(state: LeaveState) -> dict[str, Any]:
-        decision = interrupt({"action_id": state["action_id"], "summary": state["summary"]})
-        return {"approved": bool(isinstance(decision, dict) and decision.get("approved"))}
-
-    def after_gate(state: LeaveState) -> str:
-        return "execute" if state.get("approved") else "cancel"
-
-    def cancel(state: LeaveState) -> dict[str, Any]:
-        with session_factory() as session:
-            action = session.get(PendingAction, uuid.UUID(state["action_id"]))
-            if action.status == "pending":
-                action.status = "cancelled"
-                audit.record(
-                    action="assistant.leave.cancelled",
-                    outcome=audit.SUCCESS,
-                    target_type="pending_action",
-                    target_id=str(action.id),
-                    actor_id=action.user_id,
-                    session=session,
-                )
-                session.commit()
-        return {"status": CANCELLED, "reply": "Okay, I have not submitted anything."}
+        action_id = create_pending_action(
+            session_factory,
+            state=state,
+            action_name="leave.apply",
+            payload=leave,
+            minutes=confirmation_minutes,
+        )
+        return {"action_id": action_id, "summary": summary}
 
     def execute(state: LeaveState) -> dict[str, Any]:
         leave = state["leave"]
@@ -261,7 +209,7 @@ def build_leave_graph(
                 return {"status": REFUSED, "reply": f"I could not submit it: {error.message}"}
             action.status = "executed"
             session.commit()
-            return {"request_id": str(result.request.id)}
+            return {"result_id": str(result.request.id)}
 
     def verify(state: LeaveState) -> dict[str, Any]:
         """Read the request back from the database instead of trusting that the write worked."""
@@ -269,7 +217,7 @@ def build_leave_graph(
             return {}
         leave = state["leave"]
         with session_factory() as session:
-            request = session.get(LeaveRequest, uuid.UUID(state["request_id"]))
+            request = session.get(LeaveRequest, uuid.UUID(state["result_id"]))
             ok = (
                 request is not None
                 and str(request.user_id) == state["user_id"]
@@ -282,7 +230,7 @@ def build_leave_graph(
                 action="assistant.leave.verified",
                 outcome=audit.SUCCESS if ok else audit.FAILURE,
                 target_type="leave_request",
-                target_id=state["request_id"],
+                target_id=state["result_id"],
                 actor_id=uuid.UUID(state["user_id"]),
                 session=session,
             )
@@ -299,16 +247,13 @@ def build_leave_graph(
             f"and waiting for approval from {plan['approver']}.",
         }
 
-    def stop_if_decided(state: LeaveState) -> str:
-        return "end" if state.get("status") in (NEEDS_INPUT, REFUSED, FAILED) else "continue"
-
     graph = StateGraph(LeaveState)
     for name, node in [
         ("extract", extract),
         ("validate", validate),
         ("prepare_confirmation", prepare_confirmation),
         ("confirm_gate", confirm_gate),
-        ("cancel", cancel),
+        ("cancel", make_cancel_node(session_factory)),
         ("execute", execute),
         ("verify", verify),
     ]:
@@ -320,35 +265,12 @@ def build_leave_graph(
     )
     graph.add_edge("prepare_confirmation", "confirm_gate")
     graph.add_conditional_edges(
-        "confirm_gate", after_gate, {"execute": "execute", "cancel": "cancel"}
+        "confirm_gate", route_after_gate, {"execute": "execute", "cancel": "cancel"}
     )
     graph.add_edge("cancel", END)
     graph.add_edge("execute", "verify")
     graph.add_edge("verify", END)
     return graph.compile(checkpointer=checkpointer)
-
-
-def _outcome(graph: Any, thread_id: str) -> Outcome:
-    snapshot = graph.get_state({"configurable": {"thread_id": thread_id}})
-    values = snapshot.values
-    if snapshot.next:  # paused at the confirmation gate
-        return Outcome(
-            thread_id,
-            NEEDS_CONFIRMATION,
-            values["summary"] + " Do you want me to submit it?",
-            values.get("draft", {}),
-            values["action_id"],
-            values["summary"],
-        )
-    return Outcome(
-        thread_id,
-        values.get("status", FAILED),
-        values.get("reply", ""),
-        values.get("draft", {}),
-        values.get("action_id"),
-        None,
-        values.get("request_id"),
-    )
 
 
 def start_leave_run(
@@ -360,27 +282,26 @@ def start_leave_run(
     draft: dict[str, Any] | None,
     today: date,
 ) -> Outcome:
-    thread_id = uuid.uuid4().hex  # one saved workflow per request, so runs never mix
-    graph.invoke(
+    return start_run(
+        graph,
         {
             "user_id": str(user_id),
             "conversation_id": str(conversation_id),
-            "thread_id": thread_id,
             "today": today.isoformat(),
             "message": message,
             "draft": draft or {},
         },
-        {"configurable": {"thread_id": thread_id}},
     )
-    return _outcome(graph, thread_id)
-
-
-class NotWaitingError(Exception):
-    """The workflow is not paused at the confirmation gate (already finished or unknown)."""
 
 
 def resume_leave_run(graph: Any, thread_id: str, *, approved: bool) -> Outcome:
-    if not graph.get_state({"configurable": {"thread_id": thread_id}}).next:
-        raise NotWaitingError(thread_id)
-    graph.invoke(Command(resume={"approved": approved}), {"configurable": {"thread_id": thread_id}})
-    return _outcome(graph, thread_id)
+    return resume_run(graph, thread_id, approved=approved)
+
+
+__all__ = [
+    "NotWaitingError",
+    "build_leave_graph",
+    "clean_draft",
+    "resume_leave_run",
+    "start_leave_run",
+]
