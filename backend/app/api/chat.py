@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.adapters.db import audit
 from app.adapters.db.models import Conversation
+from app.adapters.db.session import SessionLocal
 from app.adapters.vector.pgvector import PgVectorStore
 from app.agents.departments import AgentContext, AgentReply, handle_hr, handle_it
 from app.agents.supervisor import route_message
@@ -25,6 +26,7 @@ from app.domain.answering import AnswerError, answer_question
 from app.domain.permissions import scope_for
 from app.domain.ports import ChatModel, Embedder, ProviderError
 from app.domain.routing import DEPARTMENTS, HELP_TEXT, ROUTE_PERMISSIONS, TASK_OF_ROUTE, shortcut
+from app.tools.client import ToolClient
 
 router = APIRouter()
 HR_ROUTES = {"leave_request", "leave_balance", "leave_status"}
@@ -162,6 +164,7 @@ def chat(
         today=clock.today(),
         leave_graph=graphs.leave,
         ticket_graph=graphs.ticket,
+        tools=lambda: ToolClient(SessionLocal, user.id),
     )
     try:
         if route in HR_ROUTES:

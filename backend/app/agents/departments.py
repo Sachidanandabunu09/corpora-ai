@@ -1,7 +1,8 @@
 """The HR agent and the IT agent: the tools each department's requests may use.
 
 Each agent only handles its own routes and only through the same permission-checked
-services the API uses. They return plain results for the chat to show.
+services the API uses. Balance and status lookups go through the MCP tools. They return plain
+results for the chat to show.
 """
 
 import uuid
@@ -10,15 +11,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import LeaveRequest, Ticket, User
+from app.adapters.db.models import User
 from app.agents.leave_graph import start_leave_run
 from app.agents.ticket_graph import start_ticket_run
 from app.domain.answering import Citation
 from app.domain.routing import TASK_OF_ROUTE
-from app.services import leave as leave_service
+from app.tools.client import ToolClient
 
 WAITING = ("needs_input", "needs_confirmation")
 
@@ -33,6 +33,7 @@ class AgentContext:
     today: date
     leave_graph: Callable[[], Any]
     ticket_graph: Callable[[], Any]
+    tools: Callable[[], ToolClient]
 
 
 @dataclass
@@ -47,8 +48,8 @@ class AgentReply:
     citations: list[Citation] = field(default_factory=list)
 
 
-def _day(value: date) -> str:
-    return value.strftime("%a %d %b %Y")
+def _day(value: str) -> str:
+    return date.fromisoformat(value).strftime("%a %d %b %Y")
 
 
 def handle_hr(route: str, ctx: AgentContext) -> AgentReply:
@@ -72,28 +73,27 @@ def handle_hr(route: str, ctx: AgentContext) -> AgentReply:
             outcome.result_id,
         )
     if route == "leave_balance":
-        rows = leave_service.balances(ctx.session, ctx.user.id, ctx.today.year)
-        if not rows:
+        data = ctx.tools().call("get_leave_balance", year=ctx.today.year)
+        if not data["ok"]:
+            return AgentReply("refused", data["message"])
+        if not data["balances"]:
             return AgentReply("answered", f"You have no leave balances for {ctx.today.year}.")
         lines = [
-            f"{r.leave_type.capitalize()} leave: {r.available_days} of {r.total_days} days "
-            f"available ({r.used_days} used, {r.pending_days} waiting for approval)."
-            for r in rows
+            f"{r['leave_type'].capitalize()} leave: {r['available_days']} of {r['total_days']} days "
+            f"available ({r['used_days']} used, {r['pending_days']} waiting for approval)."
+            for r in data["balances"]
         ]
         return AgentReply("answered", f"Your leave for {ctx.today.year}:\n" + "\n".join(lines))
     if route == "leave_status":
-        requests = ctx.session.scalars(
-            select(LeaveRequest)
-            .where(LeaveRequest.user_id == ctx.user.id)
-            .order_by(LeaveRequest.created_at.desc())
-            .limit(5)
-        ).all()
-        if not requests:
+        data = ctx.tools().call("list_my_leave_requests")
+        if not data["ok"]:
+            return AgentReply("refused", data["message"])
+        if not data["requests"]:
             return AgentReply("answered", "You have no leave requests yet.")
         lines = [
-            f"{_day(r.start_date)} to {_day(r.end_date)}: {r.leave_type}, {r.days} working "
-            f"day{'s' if r.days != 1 else ''}, {r.status}."
-            for r in requests
+            f"{_day(r['start_date'])} to {_day(r['end_date'])}: {r['leave_type']}, {r['days']} "
+            f"working day{'s' if r['days'] != 1 else ''}, {r['status']}."
+            for r in data["requests"]
         ]
         return AgentReply("answered", "Your latest leave requests:\n" + "\n".join(lines))
     raise ValueError(f"The HR agent does not handle {route}")
@@ -119,16 +119,14 @@ def handle_it(route: str, ctx: AgentContext) -> AgentReply:
             outcome.result_id,
         )
     if route == "ticket_status":
-        tickets = ctx.session.scalars(
-            select(Ticket)
-            .where(Ticket.user_id == ctx.user.id)
-            .order_by(Ticket.created_at.desc())
-            .limit(5)
-        ).all()
-        if not tickets:
+        data = ctx.tools().call("get_ticket_status")
+        if not data["ok"]:
+            return AgentReply("refused", data["message"])
+        if not data["tickets"]:
             return AgentReply("answered", "You have no IT tickets yet.")
         lines = [
-            f"{t.title}: {t.priority} priority, {t.status.replace('_', ' ')}." for t in tickets
+            f"{t['title']}: {t['priority']} priority, {t['status'].replace('_', ' ')}."
+            for t in data["tickets"]
         ]
         return AgentReply("answered", "Your latest IT tickets:\n" + "\n".join(lines))
     raise ValueError(f"The IT agent does not handle {route}")

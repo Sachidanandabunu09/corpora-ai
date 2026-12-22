@@ -12,6 +12,7 @@ finds before a ticket is raised.
 import json
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -19,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import Ticket, User, UserRole
+from app.adapters.db.models import PendingAction, Ticket, User, UserRole
 from app.agents.common import (
     DONE,
     FAILED,
@@ -38,6 +39,7 @@ from app.domain.answering import Answer, AnswerError, parse_json_object
 from app.domain.ports import ChatMessage, ChatModel, ProviderError
 from app.domain.tickets import PRIORITIES, TicketRuleError
 from app.services import tickets as ticket_service
+from app.tools.client import ToolClient
 
 EXTRACT_PROMPT = """You turn an employee's message into an IT support ticket draft.
 Reply with JSON only: {"title": string | null, "description": string | null, "priority": "low" | "medium" | "high" | null}
@@ -168,28 +170,22 @@ def build_ticket_graph(
         return {"action_id": action_id, "summary": summary}
 
     def execute(state: TicketState) -> dict[str, Any]:
-        ticket = state["ticket"]
+        """Record the employee's yes, then raise the ticket through the MCP tool."""
         with session_factory() as session:
-            from app.adapters.db.models import PendingAction
-
             action = session.get(PendingAction, uuid.UUID(state["action_id"]))
-            user = session.get(User, action.user_id)
-            try:
-                result = ticket_service.create(
-                    session,
-                    user,
-                    title=ticket["title"],
-                    description=ticket["description"],
-                    priority=ticket["priority"],
-                    idempotency_key=f"assistant-{action.id}",  # one confirmation never makes two tickets
-                )
-            except TicketRuleError as error:
-                action.status = "cancelled"
-                session.commit()
-                return {"status": REFUSED, "reply": f"I could not submit it: {error.message}"}
-            action.status = "executed"
+            # Only reached after the confirmation gate; the tool refuses without this mark.
+            action.params = {**action.params, "confirmed_at": datetime.now(UTC).isoformat()}
             session.commit()
-            return {"result_id": str(result.ticket.id)}
+            user_id = action.user_id
+        result = ToolClient(session_factory, user_id).call(
+            "create_ticket", action_id=state["action_id"]
+        )
+        if result["ok"]:
+            return {"result_id": result["ticket_id"]}
+        with session_factory() as session:
+            session.get(PendingAction, uuid.UUID(state["action_id"])).status = "cancelled"
+            session.commit()
+        return {"status": REFUSED, "reply": f"I could not submit it: {result['message']}"}
 
     def verify(state: TicketState) -> dict[str, Any]:
         """Read the ticket back from the database instead of trusting that the write worked."""

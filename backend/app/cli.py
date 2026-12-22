@@ -8,6 +8,7 @@ Measure retrieval:         uv run python -m app.cli eval-retrieval
 Ask as a user:             uv run python -m app.cli ask EMAIL "question"
 Measure answers:           uv run python -m app.cli eval-answers [--delay SECONDS] [--limit N]
 Measure routing:           uv run python -m app.cli eval-routing
+Supervisor vs one agent:   uv run python -m app.cli eval-compare [--delay SECONDS] [--questions N]
 """
 
 import json
@@ -23,10 +24,12 @@ from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
 from app.adapters.vector.pgvector import PgVectorStore
 from app.agents.supervisor import route_message
+from app.core import clock
 from app.core.config import settings
 from app.domain.answering import AnswerError, answer_question
 from app.domain.ports import ChatMessage, ProviderError
 from app.domain.retrieval import retrieve
+from app.services.comparison import compare
 from app.services.evaluation import (
     evaluate_answers,
     evaluate_retrieval,
@@ -37,7 +40,7 @@ from app.services.evaluation import (
 from app.services.ingestion import REPO_ROOT, ingest_directory
 
 ROUTING_DELAY = 1.0  # seconds between model calls, to respect free-tier limits
-USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing"
+USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing | eval-compare [--delay S] [--questions N]"
 
 
 def run_seed() -> int:
@@ -286,6 +289,75 @@ def run_eval_routing() -> int:
     return 0
 
 
+def run_eval_compare(args: list[str]) -> int:
+    """P4.4: supervisor against a single agent. Roughly 150 free-tier calls by default."""
+    delay, count, rest = 3.0, 10, list(args)
+    try:
+        while rest:
+            flag, value = rest.pop(0), rest.pop(0)
+            if flag == "--delay":
+                delay = float(value)
+            elif flag == "--questions":
+                count = int(value)
+            else:
+                raise ValueError(flag)
+    except (ValueError, IndexError):
+        print(USAGE)
+        return 2
+    try:
+        # One provider only, so a fallback to another model cannot skew the comparison.
+        first = settings.chat_providers.split(",")[0].strip()
+        model = build_chat_model(settings.model_copy(update={"chat_providers": first}))
+        try:
+            judge = build_chat_model(settings.model_copy(update={"chat_providers": "groq"}))
+        except ConfigError:
+            judge = model
+        embedder = build_embedder(settings)
+        cases = load_questions(REPO_ROOT / "evals" / "routing.jsonl")
+        questions = load_questions(REPO_ROOT / "evals" / "questions.jsonl")
+        answerable = [q for q in questions if q["source"] is not None]
+        sample = answerable[:: max(1, len(answerable) // count)][:count] if count else []
+        with SessionLocal() as session:
+            store = PgVectorStore(session)
+            result = compare(
+                cases,
+                sample,
+                chat=model,
+                answer_fn=lambda query, roles, chat: answer_question(
+                    query,
+                    roles,
+                    embedder=embedder,
+                    store=store,
+                    chat=chat,
+                    limit=settings.retrieval_limit,
+                    min_score=settings.min_retrieval_score,
+                ),
+                judge=judge,
+                today=clock.today(),
+                delay_seconds=delay,
+                progress=lambda line: print(f"  {line}", flush=True),
+            )
+    except (ConfigError, ProviderError) as error:
+        print(f"Evaluation stopped: {error}")
+        return 1
+    print(f"\nModel: {first}")
+    for name, s in result.scores.items():
+        print(f"\n{name}")
+        print(f"  Routing accuracy: {_percent(s.routed_correct, s.routed)}")
+        print(f"  Policy answers:   {_percent(s.answered_correct, s.answered)}")
+        print(f"  Model calls {s.calls}, tokens {s.input_tokens} in / {s.output_tokens} out")
+        print(f"  Median model latency per message: {s.median_latency_ms:.0f} ms")
+        for line in s.wrong:
+            print(f"    wrong {line}")
+    for line in result.skipped:
+        print(f"Skipped for both: {line}")
+    out = REPO_ROOT / "evals" / "results" / "latest-comparison.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(asdict(result), indent=2), encoding="utf-8")
+    print(f"\nDetails saved to {out.relative_to(REPO_ROOT)}")
+    return 0
+
+
 def run_eval_retrieval() -> int:
     """Recall@5 and mean reciprocal rank on the 50 test questions (answerable ones only)."""
     try:
@@ -316,6 +388,7 @@ def main(argv: list[str]) -> int:
     }
     with_args = {
         "ingest": run_ingest,
+        "eval-compare": run_eval_compare,
         "search": run_search,
         "ask": run_ask,
         "eval-answers": run_eval_answers,

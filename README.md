@@ -17,3 +17,13 @@ Open http://127.0.0.1:8000/api/v1/health (API docs at /docs).
     cd backend
     uv run pytest
     uv run ruff check .
+
+## MCP tools
+
+The backend exposes leave balance, own leave requests, ticket status and ticket creation over
+MCP. To connect an external MCP client over stdio, run this from `backend` with a login token:
+
+    $env:CORPORA_TOKEN = "<access_token from POST /api/v1/auth/login>"
+    uv run python -m app.tools
+
+`create_ticket` only accepts an action the employee has already confirmed.

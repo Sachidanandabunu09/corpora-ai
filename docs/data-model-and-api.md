@@ -68,3 +68,15 @@ Status: draft, awaiting approval. Follows `permission-matrix.md`.
     {"error": {"code": "forbidden", "message": "You cannot approve this request."}}
 
 `401` not signed in, `403` not permitted, `404` not found or not visible, `409` conflicting state, `422` invalid input.
+
+## MCP tools
+
+Each server is bound to one signed-in employee; no tool takes a user ID. Every call rechecks the
+permission and is audited as `mcp.<tool>`.
+
+| Tool | Purpose | Permission |
+|---|---|---|
+| `get_leave_balance` | Own leave balances | `leave_balance:read` |
+| `list_my_leave_requests` | Own latest leave requests | `leave:read` |
+| `get_ticket_status` | Own latest tickets | `ticket:read` |
+| `create_ticket` | Raise the ticket of a confirmed pending action | `ticket:create` |
