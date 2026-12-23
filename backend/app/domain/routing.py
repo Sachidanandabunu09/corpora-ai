@@ -6,6 +6,8 @@ ROUTES = (
     "leave_status",
     "ticket_create",
     "ticket_status",
+    "access_request",
+    "access_status",
     "knowledge",
     "unclear",
 )
@@ -17,6 +19,8 @@ ROUTE_PERMISSIONS = {
     "leave_status": "leave:read",
     "ticket_create": "ticket:create",
     "ticket_status": "ticket:read",
+    "access_request": "access:request",
+    "access_status": "access:request",
     "knowledge": "policy:read",
     "unclear": "policy:read",
 }
@@ -27,12 +31,14 @@ DEPARTMENTS = {
     "leave_status": "hr",
     "ticket_create": "it",
     "ticket_status": "it",
+    "access_request": "it",
+    "access_status": "it",
     "knowledge": "general",
     "unclear": "general",
 }
 
 # Tasks that can be in progress across several messages.
-TASK_OF_ROUTE = {"leave_request": "leave", "ticket_create": "ticket"}
+TASK_OF_ROUTE = {"leave_request": "leave", "ticket_create": "ticket", "access_request": "access"}
 
 # Confirmation is never decided by a model. Only these exact replies count, and only when
 # an action is waiting for the employee.
@@ -43,7 +49,7 @@ CANCEL_WORDS = frozenset({"no", "n", "cancel", "never mind", "nevermind", "stop"
 
 HELP_TEXT = (
     "I can answer questions about company policies, help with leave (apply, check your "
-    "balance or the status of a request) and raise IT tickets. What would you like to do?"
+    "balance or the status of a request), raise IT tickets and request access to systems. What would you like to do?"
 )
 
 

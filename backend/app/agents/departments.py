@@ -11,11 +11,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import User
+from app.adapters.db.models import AccessRequest, User
+from app.agents.access_graph import start_access_run
 from app.agents.leave_graph import start_leave_run
 from app.agents.ticket_graph import start_ticket_run
+from app.domain.access import STATUS_TEXT
 from app.domain.answering import Citation
 from app.domain.routing import TASK_OF_ROUTE
 from app.tools.client import ToolClient
@@ -34,6 +37,7 @@ class AgentContext:
     leave_graph: Callable[[], Any]
     ticket_graph: Callable[[], Any]
     tools: Callable[[], ToolClient]
+    access_graph: Callable[[], Any]
 
 
 @dataclass
@@ -129,4 +133,33 @@ def handle_it(route: str, ctx: AgentContext) -> AgentReply:
             for t in data["tickets"]
         ]
         return AgentReply("answered", "Your latest IT tickets:\n" + "\n".join(lines))
+    if route == "access_request":
+        outcome = start_access_run(
+            ctx.access_graph(),
+            user_id=ctx.user.id,
+            conversation_id=ctx.conversation_id,
+            message=ctx.message,
+            draft=ctx.draft,
+        )
+        task = TASK_OF_ROUTE[route] if outcome.status in WAITING else None
+        return AgentReply(
+            outcome.status,
+            outcome.reply,
+            task,
+            outcome.draft,
+            outcome.action_id,
+            outcome.summary,
+            outcome.result_id,
+        )
+    if route == "access_status":
+        requests = ctx.session.scalars(
+            select(AccessRequest)
+            .where(AccessRequest.user_id == ctx.user.id)
+            .order_by(AccessRequest.created_at.desc())
+            .limit(5)
+        ).all()
+        if not requests:
+            return AgentReply("answered", "You have no access requests yet.")
+        lines = [f"{r.resource}: {STATUS_TEXT[r.status]}." for r in requests]
+        return AgentReply("answered", "Your latest access requests:\n" + "\n".join(lines))
     raise ValueError(f"The IT agent does not handle {route}")

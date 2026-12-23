@@ -1,6 +1,7 @@
 """Command line tasks.
 
 Load the sample data:      uv run python -m app.cli seed
+Create an administrator:   uv run python -m app.cli create-admin EMAIL "Full Name"
 Check models and embeddings: uv run python -m app.cli smoke
 Load policy documents:     uv run python -m app.cli ingest [--force]
 Try a search as a user:    uv run python -m app.cli search EMAIL "question"
@@ -11,6 +12,7 @@ Measure routing:           uv run python -m app.cli eval-routing
 Supervisor vs one agent:   uv run python -m app.cli eval-compare [--delay SECONDS] [--questions N]
 """
 
+import getpass
 import json
 import math
 import sys
@@ -38,9 +40,10 @@ from app.services.evaluation import (
     wilson_interval,
 )
 from app.services.ingestion import REPO_ROOT, ingest_directory
+from app.services.users import UserRuleError, create_user
 
 ROUTING_DELAY = 1.0  # seconds between model calls, to respect free-tier limits
-USAGE = "Usage: python -m app.cli seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing | eval-compare [--delay S] [--questions N]"
+USAGE = "Usage: python -m app.cli create-admin EMAIL NAME | seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing | eval-compare [--delay S] [--questions N]"
 
 
 def run_seed() -> int:
@@ -53,6 +56,32 @@ def run_seed() -> int:
     with SessionLocal() as session:
         seed(session, settings.seed_password)
     print("Seeded sample users and leave balances.")
+    return 0
+
+
+def run_create_admin(args: list[str]) -> int:
+    """The first account in production. The password is typed, never passed as an argument."""
+    if len(args) != 2:
+        print(USAGE)
+        return 2
+    password = getpass.getpass("Password (12+ characters): ")
+    if password != getpass.getpass("Repeat password: "):
+        print("The passwords do not match.")
+        return 1
+    try:
+        with SessionLocal() as session:
+            user = create_user(
+                session,
+                email=args[0],
+                full_name=args[1],
+                department="it",
+                password=password,
+                roles=["system_admin"],
+            )
+    except UserRuleError as error:
+        print(error.message)
+        return 1
+    print(f"Administrator {user.email} created.")
     return 0
 
 
@@ -388,6 +417,7 @@ def main(argv: list[str]) -> int:
     }
     with_args = {
         "ingest": run_ingest,
+        "create-admin": run_create_admin,
         "eval-compare": run_eval_compare,
         "search": run_search,
         "ask": run_ask,

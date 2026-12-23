@@ -27,3 +27,10 @@ MCP. To connect an external MCP client over stdio, run this from `backend` with 
     uv run python -m app.tools
 
 `create_ticket` only accepts an action the employee has already confirmed.
+
+## First administrator
+
+    cd backend
+    uv run python -m app.cli create-admin you@example.com "Your Name"
+
+The command asks for the password. It uses `DATABASE_URL`, and works in production.

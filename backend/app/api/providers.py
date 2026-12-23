@@ -11,6 +11,7 @@ from psycopg_pool import ConnectionPool
 from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
 from app.adapters.vector.pgvector import PgVectorStore
+from app.agents.access_graph import build_access_graph
 from app.agents.leave_graph import build_leave_graph
 from app.agents.ticket_graph import build_ticket_graph
 from app.core import clock
@@ -97,8 +98,20 @@ class GraphRegistry:
             confirmation_minutes=settings.pending_action_minutes,
         )
 
+    def access(self) -> Any:
+        return build_access_graph(
+            chat=self.chat,
+            session_factory=SessionLocal,
+            checkpointer=self.checkpointer,
+            confirmation_minutes=settings.pending_action_minutes,
+        )
+
     def for_action(self, action_name: str) -> Any:
-        builders = {"leave.apply": self.leave, "ticket.create": self.ticket}
+        builders = {
+            "leave.apply": self.leave,
+            "ticket.create": self.ticket,
+            "access.request": self.access,
+        }
         return builders[action_name]()
 
 

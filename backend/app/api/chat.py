@@ -30,13 +30,13 @@ from app.tools.client import ToolClient
 
 router = APIRouter()
 HR_ROUTES = {"leave_request", "leave_balance", "leave_status"}
-IT_ROUTES = {"ticket_create", "ticket_status"}
+IT_ROUTES = {"ticket_create", "ticket_status", "access_request", "access_status"}
 
 
 class ChatContext(BaseModel):
     """What the client sends back next time, so a task can span several messages."""
 
-    task: Literal["leave", "ticket"] | None = None
+    task: Literal["leave", "ticket", "access"] | None = None
     draft: dict[str, Any] | None = None
     action_id: uuid.UUID | None = None  # an action waiting for the employee's yes or no
 
@@ -164,6 +164,7 @@ def chat(
         today=clock.today(),
         leave_graph=graphs.leave,
         ticket_graph=graphs.ticket,
+        access_graph=graphs.access,
         tools=lambda: ToolClient(SessionLocal, user.id),
     )
     try:

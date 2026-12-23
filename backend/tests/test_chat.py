@@ -354,7 +354,7 @@ def test_input_rules_and_outages(client: TestClient, overrides) -> None:
 
 def test_routing_scores_and_the_labelled_messages() -> None:
     cases = load_questions(REPO_ROOT / "evals" / "routing.jsonl")
-    assert len(cases) == 35 and len({c["id"] for c in cases}) == 35
+    assert len(cases) == 43 and len({c["id"] for c in cases}) == 43
     assert {c["expected"] for c in cases} <= set(ROUTES) and {c["expected"] for c in cases} == set(
         ROUTES
     )
@@ -377,4 +377,4 @@ def test_cli_eval_routing_reports_accuracy(
     assert cli.main(["eval-routing"]) == 0
 
     output = capsys.readouterr().out
-    assert "34/35" in output and "wrong: R01: expected leave_request, got knowledge" in output
+    assert "42/43" in output and "wrong: R01: expected leave_request, got knowledge" in output

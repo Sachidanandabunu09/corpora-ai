@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 
+from app.api.access_requests import router as access_router
+from app.api.admin import router as admin_router
 from app.api.assistant import router as assistant_router
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
@@ -23,3 +25,5 @@ app.include_router(leave_router, prefix="/api/v1")
 app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(tickets_router, prefix="/api/v1")
 app.include_router(chat_router, prefix="/api/v1")
+app.include_router(access_router, prefix="/api/v1")
+app.include_router(admin_router, prefix="/api/v1")

@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.agents.access_graph import EXTRACT_PROMPT as ACCESS_PROMPT
 from app.agents.leave_graph import EXTRACT_PROMPT as LEAVE_PROMPT
 from app.agents.single_agent import TOOL_ROUTES, choose_tool
 from app.agents.supervisor import route_message
@@ -77,7 +78,12 @@ class Comparison:
 def _supervisor(meter: Meter, message: str, task: str | None, today: date) -> tuple[str, str]:
     """(route, search query). Makes the same model calls the live system would."""
     route = route_message(meter, message, task)
-    prompt = {"leave_request": LEAVE_PROMPT, "ticket_create": TICKET_PROMPT}.get(route)
+    prompts = {
+        "leave_request": LEAVE_PROMPT,
+        "ticket_create": TICKET_PROMPT,
+        "access_request": ACCESS_PROMPT,
+    }
+    prompt = prompts.get(route)
     if prompt:
         payload = {"draft": {}, "message": message}
         if route == "leave_request":

@@ -28,7 +28,11 @@ router = APIRouter()
 Graphs = Annotated[GraphRegistry, Depends(get_graphs)]
 
 # The permission needed to confirm or cancel each kind of action.
-ACTION_PERMISSIONS = {"leave.apply": "leave:create", "ticket.create": "ticket:create"}
+ACTION_PERMISSIONS = {
+    "leave.apply": "leave:create",
+    "ticket.create": "ticket:create",
+    "access.request": "access:request",
+}
 
 
 class LeaveDraftIn(BaseModel):

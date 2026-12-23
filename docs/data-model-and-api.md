@@ -80,3 +80,13 @@ permission and is audited as `mcp.<tool>`.
 | `list_my_leave_requests` | Own latest leave requests | `leave:read` |
 | `get_ticket_status` | Own latest tickets | `ticket:read` |
 | `create_ticket` | Raise the ticket of a confirmed pending action | `ticket:create` |
+
+## Added in Phase 5
+
+| Method and path | Purpose | Permission |
+|---|---|---|
+| `GET /approvals` | Leave and access requests waiting for you | approver or fulfiller |
+| `POST /access-requests/{id}/fulfil` | Body `{"decision": "fulfil" or "reject"}` | `access:fulfil` |
+| `POST /documents` | JSON `{"filename", "content"}`; the same file name makes a new version | `hr_doc:manage` or `it_doc:manage` |
+
+Administrators cannot change their own roles or deactivate themselves.
