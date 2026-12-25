@@ -1,0 +1,18 @@
+export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+  const token = sessionStorage.getItem("token");
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && token) {
+      sessionStorage.removeItem("token");
+      location.reload();
+    }
+    throw new Error(data?.error?.message ?? "The server could not be reached. Try again.");
+  }
+  return data as T;
+}
+export type Me = { id: string; full_name: string; department: string; roles: string[] };
