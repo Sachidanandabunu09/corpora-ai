@@ -46,6 +46,9 @@ class AccessRequestOut(BaseModel):
     approved_by: uuid.UUID | None
     fulfilled_by: uuid.UUID | None
     created_at: datetime
+    updated_at: datetime
+    approver: str | None = None
+    fulfiller: str | None = None
 
 
 class InboxLeaveOut(BaseModel):
@@ -64,6 +67,11 @@ class Inbox(BaseModel):
     access_to_fulfil: list[AccessRequestOut]
 
 
+def _name(session: Session, user_id: uuid.UUID | None) -> str | None:
+    user = session.get(User, user_id) if user_id else None
+    return user.full_name if user else None
+
+
 def _out(session: Session, request: AccessRequest) -> AccessRequestOut:
     return AccessRequestOut(
         id=request.id,
@@ -75,6 +83,9 @@ def _out(session: Session, request: AccessRequest) -> AccessRequestOut:
         approved_by=request.approved_by,
         fulfilled_by=request.fulfilled_by,
         created_at=request.created_at,
+        updated_at=request.updated_at,
+        approver=_name(session, request.approved_by),
+        fulfiller=_name(session, request.fulfilled_by),
     )
 
 

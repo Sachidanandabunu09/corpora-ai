@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -292,3 +292,25 @@ def test_balances_of_other_people_need_team_or_wider_scope(
     )
     assert unknown.status_code == 404
     assert client.get("/api/v1/leave/balances").status_code == 401
+
+
+@pytest.mark.usefixtures("seeded")
+def test_leave_list_names_the_requester_and_the_decider(client: TestClient) -> None:
+    neha, vikram = "neha@nexora.example", "vikram@nexora.example"
+    day = date.today() + timedelta(days=30)
+    while day.weekday() > 1:
+        day += timedelta(days=1)
+    applied = client.post(
+        "/api/v1/leave/requests",
+        json={"leave_type": "sick", "start_date": str(day), "end_date": str(day)},
+        headers={**auth(client, neha), "Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert applied.status_code == 201, applied.text
+    client.post(
+        f"/api/v1/leave/requests/{applied.json()['id']}/decision",
+        json={"decision": "approve"},
+        headers=auth(client, vikram),
+    )
+    rows = client.get("/api/v1/leave/requests", headers=auth(client, neha)).json()
+    row = next(r for r in rows if r["id"] == applied.json()["id"])
+    assert (row["requester"], row["decider"]) == ("Neha Verma", "Vikram Shah")

@@ -8,8 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import User, UserRole
+from app.adapters.db.models import LeaveBalance, User, UserRole
+from app.core import clock
 from app.core.security import hash_password
+from app.domain.leave import DEFAULT_ENTITLEMENT
 from app.domain.permissions import ROLES
 
 MIN_PASSWORD_LENGTH = 12
@@ -83,6 +85,11 @@ def create_user(
             "email_taken", "An account with that email already exists.", 409
         ) from None
     session.add_all(UserRole(user_id=user.id, role=role) for role in wanted)
+    year = clock.today().year
+    session.add_all(
+        LeaveBalance(user_id=user.id, leave_type=kind, year=year, total_days=days, used_days=0)
+        for kind, days in DEFAULT_ENTITLEMENT.items()
+    )
     audit.record(
         action="user.create",
         outcome=audit.SUCCESS,
@@ -103,7 +110,7 @@ def update_user(session: Session, user: User, changes: dict[str, Any], actor_id:
             "own_account", "You cannot change your own roles or deactivate yourself.", 403
         )
     details: dict[str, Any] = {}
-    for name in ("full_name", "department"):
+    for name in ("full_name", "department", "designation"):
         if changes.get(name):
             setattr(user, name, changes[name].strip())
             details[name] = "changed"

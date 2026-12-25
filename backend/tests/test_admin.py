@@ -129,3 +129,19 @@ def test_create_admin_command(monkeypatch: pytest.MonkeyPatch, session: Session)
     assert cli.main(args) == 1  # already exists
     assert cli.main(["create-admin", "x@nexora.example", "X"]) == 1  # too short
     assert cli.main(["create-admin", "y@nexora.example", "Y"]) == 1  # mismatch
+
+
+@pytest.mark.usefixtures("seeded")
+def test_documents_can_be_searched_and_read_only_within_visibility(client, session) -> None:
+    ingest_directory(session, FakeEmbedder())
+
+    def listed(email, query=""):
+        return client.get(f"/api/v1/documents{query}", headers=auth(client, email)).json()
+
+    hidden = next(d for d in listed(PRIYA) if d["visibility"] != "general")
+    path = f"/api/v1/documents/{hidden['id']}"
+    assert client.get(path, headers=auth(client, PRIYA)).json()["content"]
+    assert client.get(path, headers=auth(client, NEHA)).status_code == 404
+    found = listed(NEHA, "?q=remote")
+    assert found and all(d["visibility"] == "general" for d in found)
+    assert listed(NEHA, "?q=zzzz-nothing") == []

@@ -139,3 +139,17 @@ button,.eyebrow,.status,th,.badge,header strong,.stats b,.meter b,.avatar{font-f
 .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem;margin-bottom:1.25rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:1.2rem}.panel h2{margin:0 0 .8rem}
 .item>span:first-child{overflow-wrap:anywhere;min-width:0}.item .badge{align-self:start}
+
+/* Tickets and knowledge */
+select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.55rem .8rem}
+.stack{display:flex;flex-direction:column;gap:.8rem;margin-top:.8rem}
+.filter{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.6rem;margin:1rem 0}.filter input{flex:1 1 16rem}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr));gap:1rem;align-items:start}
+.entry{display:flex;width:100%;justify-content:space-between;align-items:center;gap:1rem;text-align:left;border-radius:16px;margin-bottom:.5rem}
+.entry[aria-pressed="true"]{border-color:var(--green)}.entry small{display:block;color:var(--muted)}
+.prose{white-space:pre-wrap;overflow-wrap:anywhere}
+.history{list-style:none;padding:0}.history li{display:grid;border-left:2px solid var(--line);padding:0 0 .8rem .8rem}.history li.resolution{border-color:var(--green)}.history small{color:var(--muted)}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.calendar>b{font-size:.75rem;color:var(--muted)}.calendar>div{min-height:4.5rem;border:1px solid var(--line);border-radius:12px;padding:.3rem}.calendar .off{opacity:.45}
+.chipday{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .3rem;font-size:.72rem;border-color:var(--green)}.chipday.pending{border-color:var(--amber);border-style:dashed}
+details.panel{margin-bottom:.6rem}.badge.pending_manager,.badge.pending_it{color:var(--amber)}
+details.panel summary{cursor:pointer}fieldset{border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem}.news{margin-bottom:1.25rem}main>.panel,.filter+.panel{margin-bottom:.6rem}[aria-pressed="true"].outline{border-color:var(--green)}

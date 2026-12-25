@@ -28,6 +28,16 @@ def user_id(session: Session, email: str) -> str:
     return str(session.scalar(select(User.id).where(User.email == email)))
 
 
+@pytest.mark.usefixtures("seeded")
+def test_tickets_carry_the_names_of_requester_and_assignee(
+    client: TestClient, session: Session
+) -> None:
+    ticket = create(client).json()
+    assert ticket["requester"] == "Neha Verma" and ticket["assignee"] is None
+    updated = patch(client, ticket["id"], assignee_id=user_id(session, RAHUL)).json()
+    assert updated["assignee"] == "Rahul Sen"
+
+
 def test_transitions() -> None:
     check_transition("open", "in_progress")
     check_transition("resolved", "open")
@@ -164,3 +174,37 @@ def test_update_rules(client: TestClient, session: Session) -> None:
     reopened = patch(client, ticket_id, status="open")
     assert reopened.status_code == 409 and reopened.json()["error"]["code"] == "invalid_transition"
     assert patch(client, str(uuid.uuid4()), status="closed").status_code == 404
+
+
+def comment(client, ticket_id, email, body="Still failing", resolution=False, key=None):
+    return client.post(
+        f"/api/v1/tickets/{ticket_id}/comments",
+        json={"body": body, "resolution": resolution},
+        headers={**auth(client, email), "Idempotency-Key": key or str(uuid.uuid4())},
+    )
+
+
+@pytest.mark.usefixtures("seeded")
+def test_comments_follow_ticket_scope_and_are_not_duplicated(client: TestClient) -> None:
+    ticket = create(client).json()["id"]
+    key = str(uuid.uuid4())
+    first = comment(client, ticket, NEHA, key=key)
+    assert first.status_code == 201
+    assert comment(client, ticket, NEHA, key=key).json()["id"] == first.json()["id"]
+    assert comment(client, ticket, "arjun@nexora.example").status_code == 404
+    assert comment(client, ticket, NEHA, resolution=True).status_code == 403
+    events = client.get(f"/api/v1/tickets/{ticket}/events", headers=auth(client, RAHUL)).json()
+    assert [e["actor"] for e in events] == ["Neha Verma"]
+
+
+@pytest.mark.usefixtures("seeded")
+def test_a_resolution_resolves_the_ticket_and_history_is_kept(client: TestClient) -> None:
+    ticket = create(client).json()["id"]
+    patch(client, ticket, priority="high")
+    assert comment(client, ticket, RAHUL, "Reset the VPN profile", True).status_code == 201
+    events = client.get(f"/api/v1/tickets/{ticket}/events", headers=auth(client, NEHA)).json()
+    assert sorted(e["kind"] for e in events) == ["priority", "resolution", "status"]
+    state = client.get(f"/api/v1/tickets/{ticket}", headers=auth(client, NEHA)).json()
+    assert state["status"] == "resolved"
+    patch(client, ticket, status="closed")
+    assert comment(client, ticket, NEHA).status_code == 409

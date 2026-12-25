@@ -10,6 +10,9 @@ SICK_BACKDATE_DAYS = 7
 SICK_CERTIFICATE_AFTER_DAYS = 2
 
 # Placeholder company holidays for the simulated company. Edit this list as needed.
+# Days a new account starts with for the current year; the seed data uses the same.
+DEFAULT_ENTITLEMENT = {"annual": 20, "sick": 10, "casual": 7}
+
 COMPANY_HOLIDAYS = frozenset(
     {
         date(2026, 12, 25),

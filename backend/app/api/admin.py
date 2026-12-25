@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import Document, User, UserRole
+from app.adapters.db.models import Document, DocumentChunk, User, UserRole
 from app.adapters.db.scoping import visible_user_filter
 from app.api.access import Access, require_permission
 from app.api.deps import CurrentUser, CurrentUserDep, SessionDep
@@ -52,6 +52,7 @@ class UserPatch(BaseModel):
     department: str | None = Field(default=None, min_length=1, max_length=60)
     manager_id: uuid.UUID | None = None
     is_active: bool | None = None
+    designation: str | None = Field(default=None, min_length=1, max_length=80)
     roles: list[str] | None = Field(default=None, max_length=5)
 
 
@@ -160,13 +161,46 @@ def _require_manage(current: CurrentUser, *keys: str) -> None:
 
 
 @router.get("/documents")
-def list_documents(session: SessionDep, current: CurrentUserDep) -> list[DocumentOut]:
+def list_documents(
+    session: SessionDep,
+    current: CurrentUserDep,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+) -> list[DocumentOut]:
     query = (
         select(Document)
         .where(Document.visibility.in_(allowed_visibilities(current.roles)))
         .order_by(Document.source_path)
     )
+    if q and q.strip():
+        term = q.strip()
+        in_text = select(DocumentChunk.document_id).where(
+            DocumentChunk.content.icontains(term, autoescape=True)
+        )
+        query = query.where(
+            Document.title.icontains(term, autoescape=True) | Document.id.in_(in_text)
+        )
     return [_document_out(d) for d in session.scalars(query)]
+
+
+class DocumentDetail(DocumentOut):
+    content: str
+
+
+@router.get("/documents/{document_id}")
+def read_document(
+    document_id: uuid.UUID, session: SessionDep, current: CurrentUserDep
+) -> DocumentDetail:
+    """A document the caller may not read looks exactly like one that does not exist."""
+    document = session.get(Document, document_id)
+    if document is None or document.visibility not in allowed_visibilities(current.roles):
+        raise ApiError(404, "not_found", "No such document.")
+    chunks = session.scalars(
+        select(DocumentChunk.content)
+        .where(DocumentChunk.document_id == document.id)
+        .order_by(DocumentChunk.position)
+    )
+    content = "\n\n".join(c.removeprefix(document.title).lstrip() for c in chunks)
+    return DocumentDetail(**_document_out(document).model_dump(), content=content)
 
 
 @router.post("/documents", status_code=201)

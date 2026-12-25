@@ -48,7 +48,7 @@ def clean_tables() -> Iterator[None]:
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE document_chunks, documents, audit_logs, pending_actions, conversations, access_requests, tickets,"
+                "TRUNCATE document_chunks, documents, audit_logs, pending_actions, conversations, access_requests, ticket_events, tickets,"
                 " leave_requests, leave_balances, user_roles, users CASCADE"
             )
         )

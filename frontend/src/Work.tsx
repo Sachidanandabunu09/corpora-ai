@@ -51,7 +51,7 @@ export function Requests({ me }: { me: Me }) {
         {balances.map((b) => <div key={b.leave_type}><span className="eyebrow">{b.leave_type}</span><b>{b.available_days}</b>days available</div>)}
       </div>
       <Table title="Leave" rows={mine(leave)} columns={["leave_type", "start_date", "end_date", "days", "status"]}
-        actions={(r) => (r.status === "pending" || r.status === "approved") &&
+        actions={(r) => r.status === "pending" &&
           <button className="outline" onClick={() => confirm("Cancel this leave request?") && act(`/leave/requests/${r.id}/cancel`)}>Cancel leave</button>} />
       <Table title="IT tickets" rows={mine(tickets)} columns={["title", "priority", "status"]} />
       <Table title="Access" rows={mine(access)} columns={["resource", "status"]} />
@@ -62,8 +62,24 @@ export function Requests({ me }: { me: Me }) {
 type Inbox = { leave_to_approve: Row[]; access_to_approve: Row[]; access_to_fulfil: Row[] };
 const loadInbox = () => api<Inbox>("/approvals");
 
+const loadHistory = () => Promise.all([api<Me>("/me"), api<Row[]>("/leave/requests?limit=200"), api<Row[]>("/access-requests?limit=200")]);
+
+function History() {
+  const { data } = useLoad(loadHistory);
+  if (!data) return null;
+  const [me, leave, access] = data;
+  const decided = (rows: Row[]) => rows.filter((r) => r.user_id !== me.id && !String(r.status).startsWith("pending") && r.status !== "cancelled");
+  return (
+    <>
+      <Table title="Decided leave" rows={decided(leave)} columns={["requester", "leave_type", "start_date", "days", "status", "decider"]} />
+      <Table title="Access history" rows={decided(access)} columns={["requester", "resource", "status", "approver", "fulfiller"]} />
+    </>
+  );
+}
+
 export function Approvals() {
   const { data, error, act } = useLoad(loadInbox);
+  const [past, setPast] = useState(false);
   if (!data) return <p className="pad">{error || "Loading…"}</p>;
   const buttons = (path: string, yes: string, label: string) => (
     <>
@@ -81,6 +97,8 @@ export function Approvals() {
         actions={(r) => buttons(`/access-requests/${r.id}/decision`, "approve", "Approve")} />
       <Table title="Access to grant" rows={data.access_to_fulfil} columns={["requester", "resource", "justification"]}
         actions={(r) => buttons(`/access-requests/${r.id}/fulfil`, "fulfil", "Grant")} />
+      <button className="outline" onClick={() => setPast(!past)}>{past ? "Hide history" : "Show history"}</button>
+      {past && <History />}
     </main>
   );
 }

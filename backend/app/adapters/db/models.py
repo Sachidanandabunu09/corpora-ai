@@ -49,6 +49,7 @@ class User(Changing, Base):
     full_name: Mapped[str]
     password_hash: Mapped[str]
     department: Mapped[str]
+    designation: Mapped[str | None]
     manager_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
     is_active: Mapped[bool] = mapped_column(default=True)
 
@@ -114,6 +115,32 @@ class Ticket(Changing, Base):
     priority: Mapped[str] = mapped_column(default="medium")
     status: Mapped[str] = mapped_column(default="open")
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    idempotency_key: Mapped[str]
+
+
+class TicketEvent(Row, Base):
+    """A comment, resolution note or change on a ticket. Rows are only ever added."""
+
+    __tablename__ = "ticket_events"
+    __table_args__ = (
+        UniqueConstraint("actor_id", "idempotency_key"),
+        one_of("kind", "comment", "resolution", "status", "priority", "assignee"),
+    )
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tickets.id"), index=True)
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str]
+    body: Mapped[str]
+    idempotency_key: Mapped[str | None]
+
+
+class Announcement(Row, Base):
+    __tablename__ = "announcements"
+    __table_args__ = (UniqueConstraint("author_id", "idempotency_key"),)
+
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str]
+    body: Mapped[str]
     idempotency_key: Mapped[str]
 
 

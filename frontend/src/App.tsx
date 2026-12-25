@@ -3,6 +3,12 @@ import { api, type Me } from "./api";
 import Chat from "./Chat";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
+import Knowledge from "./Knowledge";
+import Leave from "./Leave";
+import Access from "./Access";
+import Admin from "./Admin";
+import People from "./People";
+import Tickets from "./Tickets";
 import { Approvals, Requests } from "./Work";
 
 function SignIn({ done }: { done: () => void }) {
@@ -64,7 +70,7 @@ export default function App() {
   if (!signedIn) return wantsSignIn ? <SignIn done={() => setSignedIn(true)} /> : <Landing signIn={() => { setWantsSignIn(true); window.scrollTo(0, 0); }} />;
   if (!me) return <p className="pad">{error || "Loading your workspace…"}</p>;
   const approver = ["leave:approve", "access:approve", "access:fulfil"].some((p) => p in perms);
-  const pages = ["Overview", "Assistant", "My requests", ...(approver ? ["Approvals"] : [])];
+  const pages = ["Overview", "Assistant", "My requests", "Leave", "Access", "Tickets", "Knowledge", "People", ...("user:manage" in perms ? ["Admin"] : []), ...(approver ? ["Approvals"] : [])];
 
   return (
     <div className="shell app">
@@ -83,6 +89,12 @@ export default function App() {
         <div className="desk"><Chat draft={draft} /></div>
       </div>
       {page === "My requests" && <Requests me={me} />}
+      {page === "Leave" && <Leave me={me} approver={"leave:approve" in perms} />}
+      {page === "Access" && <Access me={me} />}
+      {page === "People" && <People />}
+      {page === "Admin" && <Admin me={me} />}
+      {page === "Tickets" && <Tickets me={me} agent={"ticket:update" in perms} />}
+      {page === "Knowledge" && <Knowledge ask={(text) => { setDraft({ text }); setPage("Assistant"); }} />}
       {page === "Approvals" && <Approvals />}
     </div>
   );

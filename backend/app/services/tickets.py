@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import Ticket, User, UserRole
+from app.adapters.db.models import Ticket, TicketEvent, User, UserRole
 from app.domain.tickets import OPEN_STATUSES, PRIORITIES, TicketRuleError, check_transition
 
 
@@ -107,8 +107,67 @@ def get_ticket(session: Session, ticket_id: uuid.UUID, *, lock: bool = False) ->
     return session.scalar(query.with_for_update() if lock else query)
 
 
+def _history(session: Session, ticket: Ticket, actor: User, before: tuple) -> None:
+    """One history row for each field that really changed."""
+    status, priority, assignee_id = before
+    changes = []
+    if ticket.status != status:
+        changes.append(("status", f"{status} to {ticket.status}".replace("_", " ")))
+    if ticket.priority != priority:
+        changes.append(("priority", f"{priority} to {ticket.priority}"))
+    if ticket.assignee_id != assignee_id:
+        agent = session.get(User, ticket.assignee_id) if ticket.assignee_id else None
+        changes.append(("assignee", agent.full_name if agent else "nobody"))
+    for kind, body in changes:
+        session.add(TicketEvent(ticket_id=ticket.id, actor_id=actor.id, kind=kind, body=body))
+
+
+def add_comment(
+    session: Session, ticket: Ticket, actor: User, *, body: str, resolve: bool, key: str
+) -> TicketEvent:
+    """Add a comment, or a resolution note that also resolves. The caller checks permission."""
+    text = body.strip()
+    kind = "resolution" if resolve else "comment"
+    if not text:
+        raise TicketRuleError("invalid_comment", "Write something first.")
+    existing = session.scalar(
+        select(TicketEvent).where(
+            TicketEvent.actor_id == actor.id, TicketEvent.idempotency_key == key
+        )
+    )
+    if existing:
+        if (existing.ticket_id, existing.kind, existing.body) != (ticket.id, kind, text):
+            raise TicketRuleError(
+                "key_reused", "That request key was already used for something else.", 409
+            )
+        return existing
+    if ticket.status == "closed":
+        raise TicketRuleError("ticket_closed", "A closed ticket cannot be changed.", 409)
+    event = TicketEvent(
+        ticket_id=ticket.id, actor_id=actor.id, kind=kind, body=text, idempotency_key=key
+    )
+    session.add(event)
+    if resolve:
+        before = (ticket.status, ticket.priority, ticket.assignee_id)
+        check_transition(ticket.status, "resolved")
+        ticket.status = "resolved"
+        _history(session, ticket, actor, before)
+    audit.record(
+        action="ticket.comment",
+        outcome=audit.SUCCESS,
+        target_type="ticket",
+        target_id=str(ticket.id),
+        actor_id=actor.id,
+        details={"kind": kind},
+        session=session,
+    )
+    session.commit()
+    return event
+
+
 def update(session: Session, ticket: Ticket, actor: User, changes: dict[str, Any]) -> Ticket:
     """Apply an IT agent's changes (status, priority, assignee). Permission is checked by the caller."""
+    before = (ticket.status, ticket.priority, ticket.assignee_id)
     if "status" in changes:
         check_transition(ticket.status, changes["status"])
         ticket.status = changes["status"]
@@ -131,6 +190,7 @@ def update(session: Session, ticket: Ticket, actor: User, changes: dict[str, Any
                     "invalid_assignee", "Tickets can only be assigned to IT support staff."
                 )
         ticket.assignee_id = assignee_id
+    _history(session, ticket, actor, before)
     audit.record(
         action="ticket.update",
         outcome=audit.SUCCESS,

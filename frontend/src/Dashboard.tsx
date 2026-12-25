@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Me } from "./api";
 import { Banner } from "./Home";
+import News from "./News";
 
 type Row = Record<string, string | number | null>;
 const words = (s: unknown) => String(s).replaceAll("_", " ");
@@ -80,6 +81,7 @@ export default function Dashboard({ me, ask, viewRequests }: { me: Me; ask: (pro
         <div className="actions">
           {ACTIONS.map(([label, prompt]) => <button key={label} className="outline" onClick={() => ask(prompt)}>{label}</button>)}
         </div>
+        <News />
         {body()}
       </div>
     </main>

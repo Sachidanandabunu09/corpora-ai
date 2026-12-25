@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
 from app.adapters.db.models import LeaveRequest, User
@@ -43,6 +44,8 @@ class LeaveRequestOut(BaseModel):
     decided_by: uuid.UUID | None
     decided_at: datetime | None
     created_at: datetime
+    requester: str | None = None
+    decider: str | None = None
 
 
 class ApplyResponse(LeaveRequestOut):
@@ -77,6 +80,16 @@ def deny(
     return ApiError(status, code, message)
 
 
+def _named(session: Session, request: LeaveRequest) -> LeaveRequestOut:
+    """The request with names, so screens need no user list."""
+    out = LeaveRequestOut.model_validate(request, from_attributes=True)
+    owner = session.get(User, request.user_id)
+    decider = session.get(User, request.decided_by) if request.decided_by else None
+    out.requester = owner.full_name if owner else None
+    out.decider = decider.full_name if decider else None
+    return out
+
+
 @router.get("/leave/balances")
 def leave_balances(
     session: SessionDep,
@@ -109,7 +122,7 @@ def list_leave_requests(
     )
     if status:
         query = query.where(LeaveRequest.status == status)
-    return [LeaveRequestOut.model_validate(r, from_attributes=True) for r in session.scalars(query)]
+    return [_named(session, r) for r in session.scalars(query)]
 
 
 @router.post("/leave/requests", status_code=201)
