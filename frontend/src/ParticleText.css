@@ -1,0 +1,3 @@
+.particle-text{position:relative;display:block;width:100%;height:100%;overflow:hidden;isolation:isolate}
+.particle-text__canvas{position:absolute;inset:0;width:100%;height:100%}
+.particle-text__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}

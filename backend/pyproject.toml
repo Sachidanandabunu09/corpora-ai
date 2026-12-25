@@ -1,0 +1,30 @@
+[project]
+name = "corpora-ai-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic-settings",
+    "psycopg[binary,pool]>=3.3.10",
+    "httpx>=0.29.0",
+    "python-dotenv>=1.2.4",
+    "sqlalchemy>=2.1.10",
+    "alembic>=1.20.1",
+    "pyjwt>=2.15.1",
+    "pwdlib[argon2]>=0.4.2",
+    "pgvector>=0.5.1",
+    "langgraph>=1.3.5",
+    "langgraph-checkpoint-postgres>=3.3.0",
+    "mcp>=2.4,<3",
+]
+
+[dependency-groups]
+dev = ["pytest", "httpx", "ruff"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

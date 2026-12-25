@@ -1,0 +1,70 @@
+[
+  {
+    "full_name": "Asha Rao",
+    "email": "asha@nexora.example",
+    "department": "management",
+    "roles": [
+      "employee",
+      "manager"
+    ],
+    "manager_email": null
+  },
+  {
+    "full_name": "Vikram Shah",
+    "email": "vikram@nexora.example",
+    "department": "engineering",
+    "roles": [
+      "employee",
+      "manager"
+    ],
+    "manager_email": "asha@nexora.example"
+  },
+  {
+    "full_name": "Neha Verma",
+    "email": "neha@nexora.example",
+    "department": "engineering",
+    "roles": [
+      "employee"
+    ],
+    "manager_email": "vikram@nexora.example"
+  },
+  {
+    "full_name": "Arjun Das",
+    "email": "arjun@nexora.example",
+    "department": "engineering",
+    "roles": [
+      "employee"
+    ],
+    "manager_email": "vikram@nexora.example"
+  },
+  {
+    "full_name": "Priya Nair",
+    "email": "priya@nexora.example",
+    "department": "hr",
+    "roles": [
+      "employee",
+      "hr_staff"
+    ],
+    "manager_email": "asha@nexora.example"
+  },
+  {
+    "full_name": "Rahul Sen",
+    "email": "rahul@nexora.example",
+    "department": "it",
+    "roles": [
+      "employee",
+      "it_support"
+    ],
+    "manager_email": "asha@nexora.example"
+  },
+  {
+    "full_name": "Meera Iyer",
+    "email": "meera@nexora.example",
+    "department": "administration",
+    "roles": [
+      "employee",
+      "system_admin"
+    ],
+    "manager_email": "asha@nexora.example"
+  }
+]

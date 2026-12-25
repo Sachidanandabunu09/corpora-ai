@@ -1,0 +1,58 @@
+/* Signed-in pages only. */
+.app { --ease: cubic-bezier(.22,1,.36,1); --glow: #75dca0; }
+.app > .workspace-nav nav { flex: none; align-content: start; grid-auto-rows: 2.6rem; gap: .25rem; position: relative; }
+.app .workspace-nav nav button { font: 500 .9rem "Inter Tight Variable", sans-serif; text-transform: none; letter-spacing: 0; position: relative; border-color: transparent; background: none; transition: color .2s, transform .2s var(--ease); }
+.app .workspace-nav nav button:hover { transform: translateX(3px); }
+.app .workspace-nav nav button[aria-current] { background: none; border-color: transparent; }
+.app .workspace-nav nav::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.6rem; border-radius: 12px; border: 1px solid #75dca055; background: linear-gradient(100deg,#75dca02e,#19d3c508); transform: translateY(calc(var(--i) * 2.85rem)); transition: transform .45s var(--ease); }
+
+.app main h1 { font-size: clamp(2rem,3.4vw,2.8rem); background: linear-gradient(100deg,#f4faf6 35%,#75dca0 50%,#f4faf6 65%) 100% 0/300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 1.4s var(--ease) backwards; }
+.app .home, .app main.dashboard { background: none; }
+.app .desk .chat { background: #111814cc; border-radius: 24px; }
+
+.app .panel, .app .meter, .app .balances > div, .app .conversation-sidebar, .app .scroll { border-radius: 20px; border-color: #ffffff14; box-shadow: inset 0 1px #ffffff0d, 0 14px 40px -24px #000; }
+.app .panel, .app .meter, .app .balances > div, .app .entry { background: radial-gradient(260px circle at var(--mx,-300px) var(--my,-300px), #75dca01f, transparent 70%), #151d18; transition: border-color .25s, transform .35s var(--ease); }
+.app .panel:hover, .app .meter:hover, .app .balances > div:hover { border-color: #75dca055; }
+.app .meter:hover, .app .balances > div:hover, .app .split > .panel:hover:not(:has(.entry)):not(:has(input)) { transform: translateY(-4px); }
+.app .entry { border-radius: 14px; border-color: transparent; }
+.app .entry:hover { transform: translateX(5px); border-color: #75dca040; }
+.app button.outline, .app button.primary { border-radius: 999px; transition: transform .2s var(--ease), box-shadow .25s, background .2s; }
+.app button.outline:hover, .app button.primary:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 8px 24px -10px var(--glow); }
+.app button:active:not(:disabled) { transform: scale(.97); }
+.app input:not([type=checkbox]), .app select, .app textarea { border-radius: 14px; transition: border-color .2s, box-shadow .25s; }
+.app input:focus, .app select:focus, .app textarea:focus { border-color: var(--glow); box-shadow: 0 0 0 4px #75dca01f; }
+.app .dashboard-ask { border-radius: 999px; }
+.app .dashboard-ask:focus-within { box-shadow: 0 0 0 4px #75dca01f, 0 0 40px -12px var(--glow); }
+.app .dashboard-ask input:focus { box-shadow: none; }
+.app .balances b { text-shadow: 0 0 24px #75dca066; }
+.app meter { border-radius: 99px; overflow: hidden; animation: grow .9s var(--ease) backwards; transform-origin: left; }
+.app .balances .eyebrow { text-transform: capitalize; }
+
+.app .calendar > div { border-radius: 14px; background: #131a16b3; transition: transform .25s var(--ease), border-color .2s; }
+.app .calendar > div:hover { transform: translateY(-3px) scale(1.03); border-color: var(--glow); }
+.app .calendar > div.today { border-color: var(--glow); background: #75dca024; box-shadow: 0 0 24px -8px var(--glow); }
+.app tbody tr { transition: background .2s; } .app tbody tr:hover { background: #75dca012; }
+
+.app .person { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; align-content: start; }
+.app .person > * { grid-column: 2; margin: .15rem 0; }
+.app .person > .face { grid-column: 1; grid-row: 1 / span 4; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: #75dca01f; border: 1px solid #75dca055; color: #b9f0cc; font-weight: 600; }
+
+.app main > *, .app .wrap > *, .app .dashboard .panels > * { animation: rise .5s var(--ease) backwards; }
+.app :is(main, .wrap, .split, .panels, .balances) > :nth-child(2) { animation-delay: 60ms; }
+.app :is(main, .wrap, .split, .panels, .balances) > :nth-child(3) { animation-delay: 120ms; }
+.app :is(main, .wrap, .split, .panels, .balances) > :nth-child(n+4) { animation-delay: 180ms; }
+.app .split > *, .app .balances > * { animation: rise .5s var(--ease) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes shine { from { background-position: 0 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@media (max-width: 900px) { .app .workspace-nav nav::before { display: none; } .app .workspace-nav nav button[aria-current] { background: #75dca024; } }
+.app.shell .dashboard .meter, .app.shell .dashboard .panel { border-radius: 20px; }
+
+/* Particle headings */
+.app main h1:has(.ph) { background: none; color: #eef7f1; animation: none; }
+.ph { position: relative; display: inline-block; max-width: 100%; }
+.ph-size { visibility: hidden; font-weight: 600; white-space: nowrap; }
+.ph .particle-text { position: absolute; inset: -.3em -.6em; width: auto; height: auto; }
+.workspace-brand .ph { font-size: 1.05rem; letter-spacing: 0; }
+.brand-mark { background: linear-gradient(135deg,#75dca033,#19d3c50d); box-shadow: 0 0 18px -4px #75dca080; }
+.landing .loop { padding: 3rem 0 9rem; color: #75dca0; overflow: hidden; }
