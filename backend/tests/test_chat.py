@@ -389,7 +389,9 @@ def test_chat_transcript_is_saved_and_can_be_reloaded_only_by_owner(
     assert response.status_code == 200
     conversation_id = response.json()["conversation_id"]
 
-    history = client.get(f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, NEHA))
+    history = client.get(
+        f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, NEHA)
+    )
     assert history.status_code == 200
     rows = history.json()
     assert [row["role"] for row in rows] == ["user", "assistant"]
@@ -403,7 +405,8 @@ def test_chat_transcript_is_saved_and_can_be_reloaded_only_by_owner(
     assert listing.json()[0]["message_count"] == 2
 
     denied = client.get(
-        f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, "arjun@nexora.example")
+        f"/api/v1/conversations/{conversation_id}/messages",
+        headers=auth(client, "arjun@nexora.example"),
     )
     assert denied.status_code == 404
 
@@ -414,5 +417,7 @@ def test_user_can_delete_only_their_own_conversation(client: TestClient, overrid
     conversation_id = say(client, "What is the policy?").json()["conversation_id"]
     deleted = client.delete(f"/api/v1/conversations/{conversation_id}", headers=auth(client, NEHA))
     assert deleted.status_code == 204
-    missing = client.get(f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, NEHA))
+    missing = client.get(
+        f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, NEHA)
+    )
     assert missing.status_code == 404

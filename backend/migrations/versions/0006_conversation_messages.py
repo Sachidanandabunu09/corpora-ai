@@ -25,14 +25,33 @@ def upgrade() -> None:
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("metadata_json", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.CheckConstraint("role IN ('user', 'assistant')", name=op.f("ck_conversation_messages_role")),
-        sa.ForeignKeyConstraint(["conversation_id"], ["conversations.id"], ondelete="CASCADE", name=op.f("fk_conversation_messages_conversation_id")),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "role IN ('user', 'assistant')", name=op.f("ck_conversation_messages_role")
+        ),
+        sa.ForeignKeyConstraint(
+            ["conversation_id"],
+            ["conversations.id"],
+            ondelete="CASCADE",
+            name=op.f("fk_conversation_messages_conversation_id"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_conversation_messages")),
     )
-    op.create_index(op.f("ix_conversation_messages_conversation_id"), "conversation_messages", ["conversation_id"], unique=False)
+    op.create_index(
+        op.f("ix_conversation_messages_conversation_id"),
+        "conversation_messages",
+        ["conversation_id"],
+        unique=False,
+    )
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_conversation_messages_conversation_id"), table_name="conversation_messages")
+    op.drop_index(
+        op.f("ix_conversation_messages_conversation_id"), table_name="conversation_messages"
+    )
     op.drop_table("conversation_messages")

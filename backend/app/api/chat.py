@@ -4,7 +4,7 @@ Streaming arrives with the web interface (P6.2); until then a reply is returned 
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -98,7 +98,11 @@ def list_conversations(
     result = []
     for row in rows:
         count = session.query(ConversationMessage).filter_by(conversation_id=row.id).count()
-        result.append(ConversationOut(id=row.id, title=row.title, updated_at=row.updated_at, message_count=count))
+        result.append(
+            ConversationOut(
+                id=row.id, title=row.title, updated_at=row.updated_at, message_count=count
+            )
+        )
     return result
 
 
@@ -168,23 +172,27 @@ def chat(
             raise ApiError(404, "not_found", "No such conversation.")
 
     def respond(route: str, reply: AgentReply) -> ChatResponse:
-        session.add(ConversationMessage(conversation_id=conversation_id, role="user", content=body.message))
-        session.add(ConversationMessage(
-            conversation_id=conversation_id,
-            role="assistant",
-            content=reply.reply,
-            metadata_json={
-                "route": route,
-                "status": reply.status,
-                "citations": [vars(c) for c in reply.citations],
-                "summary": reply.summary,
-                "result_id": reply.result_id,
-                "context": _context(reply).model_dump(mode="json"),
-            },
-        ))
+        session.add(
+            ConversationMessage(conversation_id=conversation_id, role="user", content=body.message)
+        )
+        session.add(
+            ConversationMessage(
+                conversation_id=conversation_id,
+                role="assistant",
+                content=reply.reply,
+                metadata_json={
+                    "route": route,
+                    "status": reply.status,
+                    "citations": [vars(c) for c in reply.citations],
+                    "summary": reply.summary,
+                    "result_id": reply.result_id,
+                    "context": _context(reply).model_dump(mode="json"),
+                },
+            )
+        )
         conversation = session.get(Conversation, conversation_id)
         if conversation is not None:
-            conversation.updated_at = datetime.now(timezone.utc)
+            conversation.updated_at = datetime.now(UTC)
         session.flush()
         audit.record(
             action="chat.message",

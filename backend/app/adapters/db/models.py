@@ -3,7 +3,15 @@ from datetime import date, datetime
 from typing import ClassVar
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    MetaData,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
@@ -21,7 +29,10 @@ class Base(DeclarativeBase):
             "ck": "ck_%(table_name)s_%(constraint_name)s",
         }
     )
-    type_annotation_map: ClassVar = {datetime: DateTime(timezone=True), dict: JSONB}
+    type_annotation_map: ClassVar = {
+        datetime: DateTime(timezone=True),
+        dict: JSONB,
+    }
 
 
 def one_of(column: str, *values: str) -> CheckConstraint:
@@ -39,7 +50,10 @@ class Row:
 
 
 class Changing(Row):
-    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
 
 
 class User(Changing, Base):
@@ -50,7 +64,10 @@ class User(Changing, Base):
     password_hash: Mapped[str]
     department: Mapped[str]
     designation: Mapped[str | None]
-    manager_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    manager_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"),
+        index=True,
+    )
     is_active: Mapped[bool] = mapped_column(default=True)
 
 
@@ -60,7 +77,10 @@ class UserRole(Base):
         one_of("role", "employee", "manager", "hr_staff", "it_support", "system_admin"),
     )
 
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True,
+    )
     role: Mapped[str] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -173,9 +193,12 @@ class ConversationMessage(Row, Base):
     __tablename__ = "conversation_messages"
     __table_args__ = (one_of("role", "user", "assistant"),)
 
-    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        index=True,
+    )
     role: Mapped[str]
-    content: Mapped[str]
+    content: Mapped[str] = mapped_column(Text)
     metadata_json: Mapped[dict | None]
 
 
@@ -184,7 +207,10 @@ class PendingAction(Changing, Base):
     __table_args__ = (one_of("status", "pending", "executed", "cancelled", "expired"),)
 
     user_id: Mapped[uuid.UUID] = user_fk()
-    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"), index=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id"),
+        index=True,
+    )
     action: Mapped[str]
     params: Mapped[dict]
     params_hash: Mapped[str]
@@ -199,7 +225,10 @@ class AuditLog(Row, Base):
         Index("ix_audit_logs_created_at", "created_at"),
     )
 
-    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"),
+        index=True,
+    )
     action: Mapped[str]
     target_type: Mapped[str]
     target_id: Mapped[str | None]
@@ -234,7 +263,8 @@ class DocumentChunk(Row, Base):
     )
 
     document_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        index=True,
     )
     position: Mapped[int]
     content: Mapped[str]
