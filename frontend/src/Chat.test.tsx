@@ -3,9 +3,15 @@ import { afterEach, expect, test, vi } from "vitest";
 import Chat from "./Chat";
 
 const base = { conversation_id: "c1", citations: [], summary: null, context: {} };
-function reply(...bodies: object[]) {
-  const fetch = vi.fn();
-  bodies.forEach((b) => fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...base, ...b }) }));
+function mockApi(...bodies: object[]) {
+  const queue = [...bodies];
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/conversations")) return { ok: true, json: async () => [] };
+    if (url.includes("/conversations/") && url.endsWith("/messages")) return { ok: true, json: async () => [] };
+    const body = queue.shift() ?? {};
+    return { ok: true, json: async () => ({ ...base, ...body }) };
+  });
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
@@ -16,7 +22,7 @@ function send(text: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test("shows markup in a reply as plain text", async () => {
-  reply({ status: "answered", reply: "<img src=x onerror=alert(1)>" });
+  mockApi({ status: "answered", reply: "<img src=x onerror=alert(1)>" });
   const { container } = render(<Chat />);
   send("hi");
   await screen.findByText("<img src=x onerror=alert(1)>");
@@ -24,7 +30,7 @@ test("shows markup in a reply as plain text", async () => {
 });
 
 test("confirm button calls the waiting action", async () => {
-  const fetch = reply(
+  const fetch = mockApi(
     { status: "needs_confirmation", reply: "Please check", summary: "2 days annual leave", context: { action_id: "a1" } },
     { status: "done", reply: "Submitted", context: undefined },
   );
@@ -32,13 +38,20 @@ test("confirm button calls the waiting action", async () => {
   send("leave");
   fireEvent.click(await screen.findByText("Confirm", { selector: ".slip button" }));
   await screen.findByText("Submitted");
-  expect(fetch.mock.calls[1][0]).toBe("/api/v1/actions/a1/confirm");
+  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/actions/a1/confirm"))).toBe(true);
 });
 
 test("opens a cited source", async () => {
-  reply({ status: "answered", reply: "See policy", citations: [{ number: 1, title: "Leave policy", source_path: "p.md", excerpt: "Excerpt text" }] });
+  mockApi({ status: "answered", reply: "See policy", citations: [{ number: 1, title: "Leave policy", source_path: "p.md", excerpt: "Excerpt text" }] });
   render(<Chat />);
   send("policy");
   fireEvent.click(await screen.findByText("[1] Leave policy"));
   expect(screen.getByText("Excerpt text")).toBeTruthy();
+});
+
+test("offers a new conversation and saved-history area", async () => {
+  mockApi();
+  render(<Chat />);
+  expect(await screen.findByText("Your conversations")).toBeTruthy();
+  expect(screen.getByText("＋ New")).toBeTruthy();
 });

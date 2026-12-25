@@ -167,6 +167,18 @@ class Conversation(Changing, Base):
     title: Mapped[str]
 
 
+class ConversationMessage(Row, Base):
+    """A persisted, user-owned transcript entry for the assistant workspace."""
+
+    __tablename__ = "conversation_messages"
+    __table_args__ = (one_of("role", "user", "assistant"),)
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str]
+    content: Mapped[str]
+    metadata_json: Mapped[dict | None]
+
+
 class PendingAction(Changing, Base):
     __tablename__ = "pending_actions"
     __table_args__ = (one_of("status", "pending", "executed", "cancelled", "expired"),)

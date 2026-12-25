@@ -153,3 +153,22 @@ select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px so
 .chipday{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .3rem;font-size:.72rem;border-color:var(--green)}.chipday.pending{border-color:var(--amber);border-style:dashed}
 details.panel{margin-bottom:.6rem}.badge.pending_manager,.badge.pending_it{color:var(--amber)}
 details.panel summary{cursor:pointer}fieldset{border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem}.news{margin-bottom:1.25rem}main>.panel,.filter+.panel{margin-bottom:.6rem}[aria-pressed="true"].outline{border-color:var(--green)}
+
+/* Persisted conversation workspace */
+.chat-history-layout{max-width:90rem;width:100%;grid-template-columns:minmax(14rem,17rem) minmax(0,1fr);align-items:start;gap:1.25rem}
+.chat-history-layout .conversation-sidebar{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto;padding:1rem;background:var(--panel);border:1px solid var(--line);border-radius:20px}
+.history-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1rem}
+.history-heading .primary{padding:.45rem .75rem;font-size:.85rem}
+.conversation-list{display:grid;gap:.4rem}
+.conversation-item{display:flex;align-items:center;gap:.2rem;border:1px solid transparent;border-radius:13px}
+.conversation-item.active{background:#75dca012;border-color:#75dca044}
+.conversation-open{flex:1;min-width:0;text-align:left;border:0;border-radius:12px;padding:.65rem;background:transparent}
+.conversation-open strong,.conversation-open small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-open strong{font-size:.9rem;font-weight:600}
+.conversation-open small{font-size:.72rem;color:var(--muted);margin-top:.2rem}
+.conversation-delete{border:0;padding:.3rem .55rem;color:var(--muted)}
+.conversation-delete:hover{color:var(--red)}
+.chat-thread{min-width:0;min-height:65vh;display:flex;flex-direction:column;justify-content:space-between}
+.chat-history-layout .chat-thread form{position:sticky;bottom:0}
+.chat-history-layout .source-panel{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}
+@media(max-width:760px){.chat-history-layout{grid-template-columns:1fr}.chat-history-layout .conversation-sidebar{position:static;max-height:15rem}.conversation-list{grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}.chat-thread{min-height:65vh}}

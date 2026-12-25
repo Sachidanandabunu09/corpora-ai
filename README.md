@@ -34,3 +34,28 @@ MCP. To connect an external MCP client over stdio, run this from `backend` with 
     uv run python -m app.cli create-admin you@example.com "Your Name"
 
 The command asks for the password. It uses `DATABASE_URL`, and works in production.
+
+## Conversation history (Phase G)
+
+The assistant now saves each user prompt and assistant response in PostgreSQL. Signed-in users can list their own conversations, reopen a transcript (including answer citations and the last pending confirmation context), and delete a conversation. Conversation access is owner-scoped on the server; knowing another conversation UUID does not grant access.
+
+Apply the new migration before running the updated application:
+
+```powershell
+cd D:\Projects\corpora-ai\backend
+uv run alembic upgrade head
+uv run pytest
+```
+
+Then install/build the frontend:
+
+```powershell
+cd D:\Projects\corpora-ai\frontend
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+The transcript is stored in the same database as the rest of CORPORA. Deleting a conversation deletes its messages through the database foreign-key cascade. Establish an organization-specific retention period before using real employee data; the demo currently retains conversations until the employee deletes them or an administrator applies a retention policy.

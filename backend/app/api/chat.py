@@ -4,13 +4,15 @@ Streaming arrives with the web interface (P6.2); until then a reply is returned 
 """
 
 import uuid
+from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from app.adapters.db import audit
-from app.adapters.db.models import Conversation
+from app.adapters.db.models import Conversation, ConversationMessage
 from app.adapters.db.session import SessionLocal
 from app.adapters.vector.pgvector import PgVectorStore
 from app.agents.departments import AgentContext, AgentReply, handle_hr, handle_it
@@ -67,6 +69,69 @@ class ChatResponse(BaseModel):
     context: ChatContext
 
 
+class ConversationOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    updated_at: Any
+    message_count: int
+
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    role: str
+    content: str
+    metadata_json: dict[str, Any] | None
+    created_at: Any
+
+
+@router.get("/conversations", response_model=list[ConversationOut])
+def list_conversations(
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("policy:read"))],
+) -> list[ConversationOut]:
+    rows = session.scalars(
+        select(Conversation)
+        .where(Conversation.user_id == access.current.user.id)
+        .order_by(Conversation.updated_at.desc())
+        .limit(100)
+    ).all()
+    result = []
+    for row in rows:
+        count = session.query(ConversationMessage).filter_by(conversation_id=row.id).count()
+        result.append(ConversationOut(id=row.id, title=row.title, updated_at=row.updated_at, message_count=count))
+    return result
+
+
+@router.get("/conversations/{conversation_id}/messages", response_model=list[MessageOut])
+def conversation_messages(
+    conversation_id: uuid.UUID,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("policy:read"))],
+) -> list[MessageOut]:
+    conversation = session.get(Conversation, conversation_id)
+    if conversation is None or conversation.user_id != access.current.user.id:
+        raise ApiError(404, "not_found", "No such conversation.")
+    rows = session.scalars(
+        select(ConversationMessage)
+        .where(ConversationMessage.conversation_id == conversation_id)
+        .order_by(ConversationMessage.created_at.asc())
+    ).all()
+    return [MessageOut.model_validate(row, from_attributes=True) for row in rows]
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(
+    conversation_id: uuid.UUID,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("policy:read"))],
+) -> None:
+    conversation = session.get(Conversation, conversation_id)
+    if conversation is None or conversation.user_id != access.current.user.id:
+        raise ApiError(404, "not_found", "No such conversation.")
+    session.delete(conversation)
+    session.commit()
+
+
 def _context(reply: AgentReply) -> ChatContext:
     if reply.task is None:
         return ChatContext()
@@ -93,7 +158,7 @@ def chat(
 
     conversation_id = body.conversation_id
     if conversation_id is None:
-        row = Conversation(user_id=user.id, title="Chat")
+        row = Conversation(user_id=user.id, title=body.message.strip()[:72] or "New conversation")
         session.add(row)
         session.commit()
         conversation_id = row.id
@@ -103,6 +168,24 @@ def chat(
             raise ApiError(404, "not_found", "No such conversation.")
 
     def respond(route: str, reply: AgentReply) -> ChatResponse:
+        session.add(ConversationMessage(conversation_id=conversation_id, role="user", content=body.message))
+        session.add(ConversationMessage(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=reply.reply,
+            metadata_json={
+                "route": route,
+                "status": reply.status,
+                "citations": [vars(c) for c in reply.citations],
+                "summary": reply.summary,
+                "result_id": reply.result_id,
+                "context": _context(reply).model_dump(mode="json"),
+            },
+        ))
+        conversation = session.get(Conversation, conversation_id)
+        if conversation is not None:
+            conversation.updated_at = datetime.now(timezone.utc)
+        session.flush()
         audit.record(
             action="chat.message",
             outcome=audit.SUCCESS,
@@ -110,7 +193,9 @@ def chat(
             target_id=str(conversation_id),
             actor_id=user.id,
             details={"route": route, "status": reply.status},
+            session=session,
         )
+        session.commit()
         return ChatResponse(
             conversation_id=conversation_id,
             route=route,

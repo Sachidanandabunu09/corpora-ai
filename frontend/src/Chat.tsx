@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
-type Citation = { number: number; title: string; source_path: string; excerpt: string };
-type Context = { action_id?: string | null } & Record<string, unknown>;
+type Citation = { number: number; title: string; source_path: string; excerpt: string; score?: number };
+type Context = { task?: string | null; draft?: Record<string, unknown> | null; action_id?: string | null } & Record<string, unknown>;
 type Reply = { conversation_id: string; status: string; reply: string; summary: string | null; citations?: Citation[]; context?: Context };
-type Message = { mine: boolean; text: string; status?: string; citations?: Citation[] };
+type Message = { id?: string; mine: boolean; text: string; status?: string; citations?: Citation[] };
+type Conversation = { id: string; title: string; updated_at: string; message_count: number };
+type StoredMessage = { id: string; role: "user" | "assistant"; content: string; metadata_json?: { status?: string; citations?: Citation[]; summary?: string | null; context?: Context } | null };
 
 const LABELS: Record<string, string> = {
   answered: "Answered", no_answer: "No answer found", needs_input: "More detail needed",
@@ -18,56 +20,104 @@ export default function Chat({ draft }: { draft?: { text: string } }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversation, setConversation] = useState<string>();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [context, setContext] = useState<Context>();
   const [summary, setSummary] = useState<string | null>(null);
   const [source, setSource] = useState<Citation>();
   const [last, setLast] = useState("");
-
+  const [historyBusy, setHistoryBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+
+  const refreshConversations = useCallback(async () => {
+    try { setConversations(await api<Conversation[]>("/conversations")); }
+    catch (x) { setError((x as Error).message); }
+  }, []);
+  useEffect(() => { void refreshConversations(); }, []);
   useEffect(() => {
     if (!draft) return;
     setText(draft.text);
     input.current?.focus();
   }, [draft]);
 
+  async function openConversation(id: string) {
+    if (busy || historyBusy) return;
+    setHistoryBusy(true); setError("");
+    try {
+      const rows = await api<StoredMessage[]>(`/conversations/${id}/messages`);
+      setConversation(id);
+      setMessages(rows.map((m) => ({
+        id: m.id, mine: m.role === "user", text: m.content,
+        status: m.metadata_json?.status,
+        citations: m.metadata_json?.citations,
+      })));
+      const lastAssistant = [...rows].reverse().find((m) => m.role === "assistant");
+      setContext(lastAssistant?.metadata_json?.context);
+      setSummary(lastAssistant?.metadata_json?.summary ?? null);
+      setSource(undefined);
+    } catch (x) { setError((x as Error).message); }
+    finally { setHistoryBusy(false); }
+  }
+  function newConversation() {
+    if (busy) return;
+    setConversation(undefined); setMessages([]); setContext(undefined); setSummary(null); setSource(undefined); setError("");
+    input.current?.focus();
+  }
+  async function removeConversation(id: string) {
+    if (busy || !window.confirm("Delete this conversation and its saved messages?")) return;
+    try {
+      await api<void>(`/conversations/${id}`, undefined, "DELETE");
+      if (conversation === id) newConversation();
+      await refreshConversations();
+    } catch (x) { setError((x as Error).message); }
+  }
+
   async function call(path: string, body: unknown, shown: string) {
-    setBusy(true);
-    setError("");
+    setBusy(true); setError("");
     setMessages((m) => [...m, { mine: true, text: shown }]);
     try {
       const r = await api<Reply>(path, body);
-      setConversation(r.conversation_id);
-      setContext(r.context);
+      setConversation(r.conversation_id); setContext(r.context);
       setSummary(r.status === "needs_confirmation" ? r.summary : null);
       setMessages((m) => [...m, { mine: false, text: r.reply, status: r.status, citations: r.citations }]);
-    } catch (x) {
-      setError((x as Error).message);
-    } finally {
-      setBusy(false);
-    }
+      await refreshConversations();
+    } catch (x) { setError((x as Error).message); }
+    finally { setBusy(false); }
   }
   function send(message: string) {
     if (!message.trim() || busy) return;
-    setText("");
-    setLast(message);
+    setText(""); setLast(message);
     void call("/chat", { message, conversation_id: conversation, context }, message);
   }
   const decide = (verb: "confirm" | "cancel") =>
     void call(`/actions/${context!.action_id}/${verb}`, {}, verb === "confirm" ? "Confirm" : "Cancel");
 
   return (
-    <main className={source ? "chat with-source" : "chat"}>
-      <section>
+    <main className={source ? "chat with-source" : "chat chat-history-layout"}>
+      <aside className="conversation-sidebar" aria-label="Conversation history">
+        <div className="history-heading"><span className="eyebrow">Your conversations</span><button className="primary" onClick={newConversation}>＋ New</button></div>
+        {historyBusy && <p className="muted">Loading history…</p>}
+        {conversations.length === 0 && <p className="muted">Your saved conversations will appear here.</p>}
+        <div className="conversation-list">
+          {conversations.map((item) => (
+            <div className={`conversation-item ${conversation === item.id ? "active" : ""}`} key={item.id}>
+              <button className="conversation-open" onClick={() => void openConversation(item.id)} title={item.title}>
+                <strong>{item.title}</strong><small>{item.message_count} messages · {new Date(item.updated_at).toLocaleDateString()}</small>
+              </button>
+              <button className="conversation-delete" aria-label={`Delete ${item.title}`} title="Delete conversation" onClick={() => void removeConversation(item.id)}>×</button>
+            </div>
+          ))}
+        </div>
+      </aside>
+      <section className="chat-thread">
         {messages.length === 0 && (
           <div>
-            <p className="eyebrow">Assistant</p>
-            <h1>What do you need today?</h1>
+            <p className="eyebrow">Assistant</p><h1>What do you need today?</h1>
             {SUGGESTIONS.map((s) => <button key={s} className="outline" onClick={() => send(s)}>{s}</button>)}
           </div>
         )}
         <div aria-live="polite">
           {messages.map((m, i) => (
-            <article key={i} className={m.mine ? "mine" : ""}>
+            <article key={m.id ?? i} className={m.mine ? "mine" : ""}>
               {m.status && <span className={`status ${m.status}`}>{LABELS[m.status] ?? m.status}</span>}
               <p>{m.text}</p>
               {m.citations?.map((c) => <button key={c.number} className="cite" onClick={() => setSource(c)}>[{c.number}] {c.title}</button>)}
@@ -77,26 +127,17 @@ export default function Chat({ draft }: { draft?: { text: string } }) {
         </div>
         {error && <p className="error" role="alert">{error} {last && <button className="outline" onClick={() => send(last)}>Retry</button>}</p>}
         {context?.action_id && (
-          <div className="slip">
-            <p className="eyebrow">Check before confirming</p>
-            <p>{summary}</p>
+          <div className="slip"><p className="eyebrow">Check before confirming</p><p>{summary}</p>
             <button className="primary" disabled={busy} onClick={() => decide("confirm")}>Confirm</button>
             <button className="outline" disabled={busy} onClick={() => decide("cancel")}>Cancel</button>
           </div>
         )}
         <form onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <input ref={input} aria-label="Message" placeholder="Ask CORPORA anything" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="primary" disabled={busy}>Send</button>
+          <button className="primary" disabled={busy || !text.trim()}>Send</button>
         </form>
       </section>
-      {source && (
-        <aside>
-          <button className="outline" onClick={() => setSource(undefined)}>Close</button>
-          <h2>{source.title}</h2>
-          <p className="eyebrow">{source.source_path}</p>
-          <p>{source.excerpt}</p>
-        </aside>
-      )}
+      {source && <aside className="source-panel"><button className="outline" onClick={() => setSource(undefined)}>Close</button><h2>{source.title}</h2><p className="eyebrow">{source.source_path}</p><p>{source.excerpt}</p></aside>}
     </main>
   );
 }
