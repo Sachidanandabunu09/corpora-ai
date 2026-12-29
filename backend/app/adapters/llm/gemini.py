@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from app.adapters.llm.http import post_json
+from app.core.telemetry import emit
 from app.domain.ports import ChatMessage, ChatResult, ProviderError
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -62,7 +63,7 @@ class GeminiChat:
                 self.provider, f"empty response (finishReason={reason})", retryable=False
             )
         usage = data.get("usageMetadata") or {}
-        return ChatResult(
+        result = ChatResult(
             text=text,
             provider=self.provider,
             model=self.model,
@@ -70,3 +71,12 @@ class GeminiChat:
             output_tokens=usage.get("candidatesTokenCount"),
             latency_ms=int((time.monotonic() - started) * 1000),
         )
+        emit(
+            "llm.call",
+            provider=result.provider,
+            model=result.model,
+            latency_ms=result.latency_ms,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+        )
+        return result

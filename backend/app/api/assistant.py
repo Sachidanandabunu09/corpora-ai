@@ -32,6 +32,7 @@ ACTION_PERMISSIONS = {
     "leave.apply": "leave:create",
     "ticket.create": "ticket:create",
     "access.request": "access:request",
+    "leave.cancel": "leave:create",
 }
 
 

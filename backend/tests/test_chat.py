@@ -421,3 +421,180 @@ def test_user_can_delete_only_their_own_conversation(client: TestClient, overrid
         f"/api/v1/conversations/{conversation_id}/messages", headers=auth(client, NEHA)
     )
     assert missing.status_code == 404
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_cancels_one_pending_leave_only_after_exact_confirmation(
+    client: TestClient, overrides, session: Session
+) -> None:
+    # This flow must not call the supervisor or start a new leave application.
+    model = overrides()
+    neha = session.scalar(select(User).where(User.email == NEHA))
+    request = LeaveRequest(
+        user_id=neha.id,
+        leave_type="sick",
+        start_date=date(2027, 1, 28),
+        end_date=date(2027, 1, 29),
+        days=2,
+        status="pending",
+        idempotency_key="cancel-chat-1",
+    )
+    session.add(request)
+    session.commit()
+
+    proposal = say(client, "Cancel the 28th to 29th Jan one in 2027").json()
+    session.refresh(request)
+    assert proposal["route"] == "leave_cancel"
+    assert proposal["status"] == "needs_confirmation"
+    assert proposal["context"]["action_id"]
+    assert request.status == "pending"
+    assert len(model.calls) == 0
+
+    done = say(
+        client,
+        "yes",
+        context=proposal["context"],
+        conversation_id=proposal["conversation_id"],
+    ).json()
+    session.refresh(request)
+    pending_action = session.scalar(
+        select(PendingAction).where(PendingAction.action == "leave.cancel")
+    )
+    assert done["status"] == "done"
+    assert done["result_id"] == str(request.id)
+    assert request.status == "cancelled"
+    assert pending_action.status == "executed"
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_leave_cancel_no_keeps_request_pending(
+    client: TestClient, overrides, session: Session
+) -> None:
+    overrides()
+    neha = session.scalar(select(User).where(User.email == NEHA))
+    request = LeaveRequest(
+        user_id=neha.id,
+        leave_type="annual",
+        start_date=date(2027, 1, 11),
+        end_date=date(2027, 1, 12),
+        days=2,
+        status="pending",
+        idempotency_key="cancel-chat-2",
+    )
+    session.add(request)
+    session.commit()
+
+    proposal = say(client, "Cancel my pending leave request").json()
+    declined = say(client, "no", context=proposal["context"]).json()
+    session.refresh(request)
+    action = session.scalar(select(PendingAction).where(PendingAction.action == "leave.cancel"))
+    assert declined["status"] == "cancelled"
+    assert request.status == "pending"
+    assert action.status == "cancelled"
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_leave_cancel_confirmation_is_only_usable_by_its_owner(
+    client: TestClient, overrides, session: Session
+) -> None:
+    overrides()
+    neha = session.scalar(select(User).where(User.email == NEHA))
+    request = LeaveRequest(
+        user_id=neha.id,
+        leave_type="annual",
+        start_date=date(2027, 1, 11),
+        end_date=date(2027, 1, 12),
+        days=2,
+        status="pending",
+        idempotency_key="cancel-chat-owner-only",
+    )
+    session.add(request)
+    session.commit()
+
+    proposal = say(client, "Cancel my pending leave request").json()
+    attempted = say(client, "yes", email=ARJUN, context=proposal["context"])
+
+    session.refresh(request)
+    action = session.scalar(select(PendingAction).where(PendingAction.action == "leave.cancel"))
+    assert attempted.status_code == 404
+    assert attempted.json()["error"]["code"] == "not_found"
+    assert request.status == "pending"
+    assert action.status == "pending"
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_leave_cancel_asks_when_multiple_pending_requests(
+    client: TestClient, overrides, session: Session
+) -> None:
+    model = overrides()
+    neha = session.scalar(select(User).where(User.email == NEHA))
+    for index, start in enumerate((date(2027, 1, 11), date(2027, 2, 1))):
+        session.add(
+            LeaveRequest(
+                user_id=neha.id,
+                leave_type="annual",
+                start_date=start,
+                end_date=start,
+                days=1,
+                status="pending",
+                idempotency_key=f"cancel-chat-multi-{index}",
+            )
+        )
+    session.commit()
+
+    body = say(client, "Cancel my pending leave request").json()
+    assert body["status"] == "needs_input"
+    assert "more than one" in body["reply"]
+    assert (
+        session.scalar(select(PendingAction).where(PendingAction.action == "leave.cancel")) is None
+    )
+    assert len(model.calls) == 0
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_leave_cancel_disambiguates_by_dates_and_cancels_only_matching_request(
+    client: TestClient, overrides, session: Session
+) -> None:
+    model = overrides()
+    neha = session.scalar(select(User).where(User.email == NEHA))
+    selected = LeaveRequest(
+        user_id=neha.id,
+        leave_type="annual",
+        start_date=date(2027, 1, 11),
+        end_date=date(2027, 1, 12),
+        days=2,
+        status="pending",
+        idempotency_key="cancel-chat-dates-selected",
+    )
+    other = LeaveRequest(
+        user_id=neha.id,
+        leave_type="sick",
+        start_date=date(2027, 2, 1),
+        end_date=date(2027, 2, 2),
+        days=2,
+        status="pending",
+        idempotency_key="cancel-chat-dates-other",
+    )
+    session.add_all([selected, other])
+    session.commit()
+
+    proposal = say(client, "Cancel my leave from 11th to 12th Jan 2027").json()
+    session.refresh(selected)
+    session.refresh(other)
+    assert proposal["status"] == "needs_confirmation"
+    assert "11 Jan 2027 to 12 Jan 2027" in proposal["reply"]
+    assert selected.status == other.status == "pending"
+
+    done = say(
+        client,
+        "yes",
+        context=proposal["context"],
+        conversation_id=proposal["conversation_id"],
+    ).json()
+    session.refresh(selected)
+    session.refresh(other)
+    assert done["status"] == "done"
+    assert done["result_id"] == str(selected.id)
+    assert selected.status == "cancelled"
+    assert other.status == "pending"
+    assert len(model.calls) == 0

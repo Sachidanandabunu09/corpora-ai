@@ -87,6 +87,21 @@ def clean_ticket_draft(raw: Any) -> dict[str, Any]:
     return draft
 
 
+def extract_ticket_draft(
+    chat: ChatModel, *, message: str, draft: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    clean = clean_ticket_draft(draft)
+    payload = json.dumps({"draft": clean, "message": message})
+    messages = [ChatMessage("system", EXTRACT_PROMPT), ChatMessage("user", payload)]
+    for _ in range(2):  # one retry if the reply is not usable JSON
+        try:
+            data = parse_json_object(chat.generate(messages, temperature=0.0, max_tokens=512).text)
+            return {**clean, **clean_ticket_draft(data)}
+        except AnswerError:
+            continue
+    return None
+
+
 def build_ticket_graph(
     *,
     chat: ChatModel,
@@ -96,24 +111,12 @@ def build_ticket_graph(
     confirmation_minutes: int = 15,
 ):
     def extract(state: TicketState) -> dict[str, Any]:
-        draft = clean_ticket_draft(state.get("draft"))
-        payload = json.dumps({"draft": draft, "message": state["message"]})
-        messages = [ChatMessage("system", EXTRACT_PROMPT), ChatMessage("user", payload)]
-        data = None
-        for _ in range(2):  # one retry if the reply is not usable JSON
-            try:
-                data = parse_json_object(
-                    chat.generate(messages, temperature=0.0, max_tokens=512).text
-                )
-                break
-            except AnswerError:
-                continue
-        if data is None:
+        merged = extract_ticket_draft(chat, message=state["message"], draft=state.get("draft"))
+        if merged is None:
             return {
                 "status": FAILED,
                 "reply": "I couldn't understand that. Please describe the problem in a sentence or two.",
             }
-        merged = {**draft, **clean_ticket_draft(data)}
         missing = [name for name in ("title", "description") if name not in merged]
         if missing:
             return {

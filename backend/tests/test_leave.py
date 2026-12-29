@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.db.models import AuditLog, LeaveBalance, LeaveRequest, User
 from app.core import clock
-from app.domain.leave import LeaveRuleError, check_dates, working_days
+from app.domain.leave import COMPANY_HOLIDAYS, LeaveRuleError, check_dates, working_days
 from tests.test_auth import auth
 
 TODAY = date(2027, 1, 4)  # a Monday
@@ -298,8 +298,9 @@ def test_balances_of_other_people_need_team_or_wider_scope(
 def test_leave_list_names_the_requester_and_the_decider(client: TestClient) -> None:
     neha, vikram = "neha@nexora.example", "vikram@nexora.example"
     day = date.today() + timedelta(days=30)
-    while day.weekday() > 1:
+    while day.weekday() >= 5 or day in COMPANY_HOLIDAYS:
         day += timedelta(days=1)
+
     applied = client.post(
         "/api/v1/leave/requests",
         json={"leave_type": "sick", "start_date": str(day), "end_date": str(day)},

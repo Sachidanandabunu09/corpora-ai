@@ -102,4 +102,11 @@ def test_invalid_login_body_uses_the_error_format(client: TestClient) -> None:
 def test_production_refuses_the_development_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(environment="production", _env_file=None)
-    assert Settings(environment="production", jwt_secret="x" * 40, _env_file=None)
+    assert Settings(
+        environment=" production ",
+        jwt_secret="x" * 40,
+        database_url="postgresql://app:password@db.example.invalid/corpora",
+        gemini_api_key="configured-gemini-key",
+        groq_api_key="configured-groq-key",
+        _env_file=None,
+    )

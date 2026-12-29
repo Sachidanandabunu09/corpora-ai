@@ -10,6 +10,7 @@ from app.api.deps import SessionDep
 from app.api.providers import get_chat_model, get_embedder
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.core.telemetry import emit
 from app.domain.answering import AnswerError, answer_question
 from app.domain.ports import ChatModel, Embedder, ProviderError
 
@@ -64,6 +65,12 @@ def ask(
             min_score=settings.min_retrieval_score,
         )
     except (ProviderError, AnswerError) as error:
+        emit(
+            "knowledge.answer_error",
+            error_type=type(error).__name__,
+            provider=error.provider if isinstance(error, ProviderError) else None,
+            retryable=error.retryable if isinstance(error, ProviderError) else None,
+        )
         audit.record(
             action="knowledge.ask",
             outcome=audit.FAILURE,
@@ -89,9 +96,11 @@ def ask(
             "status": answer.status,
             "question_length": len(body.question),
             "sources": [c.source_path for c in answer.citations],
+            "provider": answer.model.provider if answer.model else None,
             "model": answer.model.model if answer.model else None,
             "input_tokens": answer.model.input_tokens if answer.model else None,
             "output_tokens": answer.model.output_tokens if answer.model else None,
+            "latency_ms": answer.model.latency_ms if answer.model else None,
         },
     )
     usage = answer.model

@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from app.adapters.llm.http import post_json
+from app.core.telemetry import emit
 from app.domain.ports import ProviderError
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -38,6 +39,7 @@ class GeminiEmbedder:
         self.sleep = sleep
 
     def _embed(self, text: str) -> list[float]:
+        started = time.monotonic()
         data = post_json(
             self.client,
             f"{self.base_url}/models/{self.model}:embedContent",
@@ -60,7 +62,15 @@ class GeminiEmbedder:
             )
         # Shortened vectors are not unit length, so normalise them for cosine search.
         norm = math.sqrt(sum(v * v for v in values)) or 1.0
-        return [v / norm for v in values]
+        vector = [v / norm for v in values]
+        emit(
+            "embedding.call",
+            provider=self.provider,
+            model=self.model,
+            latency_ms=round((time.monotonic() - started) * 1000),
+            dimensions=self.dimensions,
+        )
+        return vector
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [self._embed(self.document_template.format(text=t)) for t in texts]

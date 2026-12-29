@@ -148,18 +148,11 @@ def test_cli_eval_answers_prints_targets_and_saves_details(
         ingest_directory(session, FakeEmbedder())
     answerer = StubChat(*[reply(answerable=False, answer="", citations=())] * 50)
     monkeypatch.setattr(cli, "build_chat_model", lambda settings: answerer)
-    out = cli.REPO_ROOT / "evals" / "results" / "latest-answers.json"
-    backup = out.read_text() if out.exists() else None
+    out = tmp_path / "answer-evaluation.json"
 
-    try:
-        assert cli.main(["eval-answers", "--delay", "0", "--limit", "3"]) == 0
-        output = capsys.readouterr().out
-        assert "Answer accuracy:" in output and "Correctly refused:" in output
-        assert "Answers given to restricted questions: 0" in output
-        assert len(json.loads(out.read_text())) == 3
-    finally:
-        if backup is None:
-            out.unlink(missing_ok=True)
-        else:
-            out.write_text(backup)
+    assert cli.main(["eval-answers", "--delay", "0", "--limit", "3", "--output", str(out)]) == 0
+    output = capsys.readouterr().out
+    assert "Answer accuracy:" in output and "Correctly refused:" in output
+    assert "Answers given to restricted questions: 0" in output
+    assert len(json.loads(out.read_text())) == 3
     assert cli.main(["eval-answers", "--bogus", "1"]) == 2

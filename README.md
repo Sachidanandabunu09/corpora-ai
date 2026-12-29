@@ -11,6 +11,8 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
     uv run uvicorn app.main:app --reload
 
 Open http://127.0.0.1:8000/api/v1/health (API docs at /docs).
+For container build, explicit migrations, policy ingestion and readiness probes, see
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Test and lint
 

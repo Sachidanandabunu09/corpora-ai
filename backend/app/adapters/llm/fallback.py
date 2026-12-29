@@ -1,9 +1,8 @@
 import logging
 from collections.abc import Sequence
 
+from app.core.telemetry import emit
 from app.domain.ports import ChatMessage, ChatModel, ChatResult, ProviderError
-
-logger = logging.getLogger(__name__)
 
 
 class FallbackChat:
@@ -21,13 +20,20 @@ class FallbackChat:
         self, messages: Sequence[ChatMessage], *, temperature: float = 0.0, max_tokens: int = 2048
     ) -> ChatResult:
         last_error: ProviderError | None = None
-        for model in self.models:
+        for attempt, model in enumerate(self.models, 1):
             try:
                 return model.generate(messages, temperature=temperature, max_tokens=max_tokens)
             except ProviderError as error:
                 if not error.retryable:
                     raise
-                logger.warning("Chat provider failed, trying the next one: %s", error)
+                emit(
+                    "llm.fallback",
+                    level=logging.WARNING,
+                    provider=error.provider,
+                    attempt=attempt,
+                    retryable=True,
+                    fallback_available=attempt < len(self.models),
+                )
                 last_error = error
         assert last_error is not None
         raise last_error

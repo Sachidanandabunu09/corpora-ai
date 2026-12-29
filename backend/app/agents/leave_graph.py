@@ -92,6 +92,29 @@ def clean_draft(raw: Any) -> dict[str, Any]:
     return {k: v.isoformat() if isinstance(v, date) else v for k, v in draft.items()}
 
 
+def extract_leave_draft(
+    chat: ChatModel, *, message: str, draft: dict[str, Any] | None, today: date
+) -> dict[str, Any] | None:
+    today_text = today.isoformat()
+    clean = clean_draft(draft)
+    payload = json.dumps(
+        {
+            "today": today_text,
+            "weekday": today.strftime("%A"),
+            "draft": clean,
+            "message": message,
+        }
+    )
+    messages = [ChatMessage("system", EXTRACT_PROMPT), ChatMessage("user", payload)]
+    for _ in range(2):  # one retry if the reply is not usable JSON
+        try:
+            data = parse_json_object(chat.generate(messages, temperature=0.0, max_tokens=512).text)
+            return {**clean, **clean_draft(data)}
+        except AnswerError:
+            continue
+    return None
+
+
 def describe_day(day: str) -> str:
     return date.fromisoformat(day).strftime("%a %d %b %Y")
 
@@ -106,31 +129,14 @@ def build_leave_graph(
 ):
     def extract(state: LeaveState) -> dict[str, Any]:
         today = date.fromisoformat(state["today"])
-        draft = clean_draft(state.get("draft"))
-        payload = json.dumps(
-            {
-                "today": state["today"],
-                "weekday": today.strftime("%A"),
-                "draft": draft,
-                "message": state["message"],
-            }
+        merged = extract_leave_draft(
+            chat, message=state["message"], draft=state.get("draft"), today=today
         )
-        messages = [ChatMessage("system", EXTRACT_PROMPT), ChatMessage("user", payload)]
-        data = None
-        for _ in range(2):  # one retry if the reply is not usable JSON
-            try:
-                data = parse_json_object(
-                    chat.generate(messages, temperature=0.0, max_tokens=512).text
-                )
-                break
-            except AnswerError:
-                continue
-        if data is None:
+        if merged is None:
             return {
                 "status": FAILED,
                 "reply": "I couldn't understand that. Please say which dates and what type of leave.",
             }
-        merged = {**draft, **clean_draft(data)}
         missing = [LABELS[f] for f in REQUIRED if f not in merged]
         if missing:
             return {

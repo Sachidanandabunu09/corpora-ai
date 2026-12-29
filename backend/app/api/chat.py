@@ -1,20 +1,19 @@
-"""One message box for everything: the supervisor routes each message.
+"""One message box for everything: the supervisor routes each message."""
 
-Streaming arrives with the web interface (P6.2); until then a reply is returned in one piece.
-"""
-
+import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.adapters.db import audit
-from app.adapters.db.models import Conversation, ConversationMessage
+from app.adapters.db.models import Conversation, ConversationMessage, LeaveRequest, PendingAction
 from app.adapters.db.session import SessionLocal
 from app.adapters.vector.pgvector import PgVectorStore
+from app.agents.common import fingerprint
 from app.agents.departments import AgentContext, AgentReply, handle_hr, handle_it
 from app.agents.supervisor import route_message
 from app.api.access import Access, require_permission
@@ -24,23 +23,50 @@ from app.api.providers import get_chat_model, get_embedder
 from app.core import clock
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.core.telemetry import emit
 from app.domain.answering import AnswerError, answer_question
+from app.domain.leave import LeaveRuleError
 from app.domain.permissions import scope_for
 from app.domain.ports import ChatModel, Embedder, ProviderError
 from app.domain.routing import DEPARTMENTS, HELP_TEXT, ROUTE_PERMISSIONS, TASK_OF_ROUTE, shortcut
+from app.services import leave as leave_service
 from app.tools.client import ToolClient
 
 router = APIRouter()
 HR_ROUTES = {"leave_request", "leave_balance", "leave_status"}
 IT_ROUTES = {"ticket_create", "ticket_status", "access_request", "access_status"}
+MONTHS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
 
 
 class ChatContext(BaseModel):
-    """What the client sends back next time, so a task can span several messages."""
-
     task: Literal["leave", "ticket", "access"] | None = None
     draft: dict[str, Any] | None = None
-    action_id: uuid.UUID | None = None  # an action waiting for the employee's yes or no
+    action_id: uuid.UUID | None = None
 
 
 class ChatRequest(BaseModel):
@@ -84,6 +110,128 @@ class MessageOut(BaseModel):
     created_at: Any
 
 
+def _context(reply: AgentReply) -> ChatContext:
+    if reply.task is None:
+        return ChatContext()
+    waiting = reply.status == "needs_confirmation"
+    return ChatContext(
+        task=reply.task,  # type: ignore[arg-type]
+        draft=reply.draft or None,
+        action_id=uuid.UUID(reply.action_id) if waiting and reply.action_id else None,
+    )
+
+
+def _is_leave_cancel_intent(message: str) -> bool:
+    text = message.casefold()
+    cancel = re.search(r"\b(cancel|cancelling|withdraw|withdrawal|call off)\b", text)
+    leave_ref = re.search(r"\b(leave|time off|request|pending)\b", text)
+    date_ref = re.search(
+        r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+        r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|"
+        r"dec(?:ember)?)\b|\b20\d{2}\b",
+        text,
+    )
+    return bool(cancel and (leave_ref or date_ref))
+
+
+def _requested_leave_dates(message: str) -> tuple[date, date] | None:
+    text = message.casefold()
+    year_match = re.search(r"\b(20\d{2})\b", text)
+    month_match = re.search(
+        r"\b(january|february|march|april|may|june|july|august|september|october|"
+        r"november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b",
+        text,
+    )
+    if not year_match or not month_match:
+        return None
+    days = [
+        int(value)
+        for value in re.findall(r"\b([0-3]?\d)(?:st|nd|rd|th)?\b", text)
+        if 1 <= int(value) <= 31
+    ]
+    if len(days) < 2:
+        return None
+    try:
+        month = MONTHS[month_match.group(1)]
+        return date(int(year_match.group(1)), month, days[0]), date(
+            int(year_match.group(1)), month, days[1]
+        )
+    except ValueError:
+        return None
+
+
+def _leave_cancel_reply(session, user, conversation_id, message: str) -> AgentReply:
+    pending = list(
+        session.scalars(
+            select(LeaveRequest)
+            .where(LeaveRequest.user_id == user.id, LeaveRequest.status == "pending")
+            .order_by(LeaveRequest.start_date, LeaveRequest.created_at)
+        )
+    )
+    if not pending:
+        return AgentReply("answered", "You don't have any pending leave requests to cancel.")
+
+    requested_dates = _requested_leave_dates(message)
+    if requested_dates:
+        pending = [
+            request
+            for request in pending
+            if (request.start_date, request.end_date) == requested_dates
+        ]
+
+    if len(pending) > 1:
+        choices = "\n".join(
+            f"- {r.leave_type.title()} leave: {r.start_date:%d %b %Y} to "
+            f"{r.end_date:%d %b %Y} ({r.days} working days)"
+            for r in pending
+        )
+        return AgentReply(
+            "needs_input",
+            "You have more than one pending leave request. Which one should I cancel?\n"
+            + choices
+            + "\nPlease specify its exact date range and year.",
+            task="leave",
+            draft={"intent": "cancel_leave"},
+        )
+    if not pending:
+        return AgentReply(
+            "answered",
+            "I couldn't find a pending leave request matching those dates. "
+            "Check the dates and year, then try again.",
+        )
+
+    request = pending[0]
+    payload = {"request_id": str(request.id)}
+    action = PendingAction(
+        user_id=user.id,
+        conversation_id=conversation_id,
+        action="leave.cancel",
+        params={"payload": payload},
+        params_hash=fingerprint(str(user.id), "leave.cancel", payload),
+        status="pending",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    session.add(action)
+    session.flush()
+    audit.record(
+        action="assistant.leave.cancel.proposed",
+        outcome=audit.SUCCESS,
+        target_type="leave_request",
+        target_id=str(request.id),
+        actor_id=user.id,
+        session=session,
+    )
+    return AgentReply(
+        "needs_confirmation",
+        f"Please confirm: cancel your pending {request.leave_type} leave request "
+        f"from {request.start_date:%d %b %Y} to {request.end_date:%d %b %Y} "
+        f"({request.days} working days)? Reply yes to cancel or no to keep it.",
+        task="leave",
+        action_id=str(action.id),
+        summary=f"Cancel {request.leave_type} leave, {request.start_date} to {request.end_date}",
+    )
+
+
 @router.get("/conversations", response_model=list[ConversationOut])
 def list_conversations(
     session: SessionDep,
@@ -95,15 +243,17 @@ def list_conversations(
         .order_by(Conversation.updated_at.desc())
         .limit(100)
     ).all()
-    result = []
-    for row in rows:
-        count = session.query(ConversationMessage).filter_by(conversation_id=row.id).count()
-        result.append(
-            ConversationOut(
-                id=row.id, title=row.title, updated_at=row.updated_at, message_count=count
-            )
+    return [
+        ConversationOut(
+            id=row.id,
+            title=row.title,
+            updated_at=row.updated_at,
+            message_count=session.query(ConversationMessage)
+            .filter_by(conversation_id=row.id)
+            .count(),
         )
-    return result
+        for row in rows
+    ]
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[MessageOut])
@@ -132,19 +282,15 @@ def delete_conversation(
     conversation = session.get(Conversation, conversation_id)
     if conversation is None or conversation.user_id != access.current.user.id:
         raise ApiError(404, "not_found", "No such conversation.")
-    session.delete(conversation)
-    session.commit()
-
-
-def _context(reply: AgentReply) -> ChatContext:
-    if reply.task is None:
-        return ChatContext()
-    waiting = reply.status == "needs_confirmation"
-    return ChatContext(
-        task=reply.task,  # type: ignore[arg-type]
-        draft=reply.draft or None,
-        action_id=uuid.UUID(reply.action_id) if waiting and reply.action_id else None,
-    )
+    try:
+        session.execute(
+            delete(PendingAction).where(PendingAction.conversation_id == conversation_id)
+        )
+        session.delete(conversation)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
 
 @router.post("/chat")
@@ -156,10 +302,8 @@ def chat(
     model: Annotated[ChatModel, Depends(get_chat_model)],
     embedder: Annotated[Embedder, Depends(get_embedder)],
 ) -> ChatResponse:
-    current = access.current
-    user = current.user
+    current, user = access.current, access.current.user
     incoming = body.context or ChatContext()
-
     conversation_id = body.conversation_id
     if conversation_id is None:
         row = Conversation(user_id=user.id, title=body.message.strip()[:72] or "New conversation")
@@ -204,6 +348,12 @@ def chat(
             session=session,
         )
         session.commit()
+        emit(
+            "chat.response",
+            conversation_id=str(conversation_id),
+            route=route,
+            status=reply.status,
+        )
         return ChatResponse(
             conversation_id=conversation_id,
             route=route,
@@ -216,10 +366,51 @@ def chat(
             context=_context(reply),
         )
 
-    # A waiting action is confirmed or cancelled only by an exact yes or no, never by a model.
     answer = shortcut(body.message) if incoming.action_id else None
     if answer:
         action = usable_action(session, incoming.action_id, current)
+        if action.action == "leave.cancel":
+            request_id = uuid.UUID(action.params["payload"]["request_id"])
+            request = session.scalar(
+                select(LeaveRequest).where(LeaveRequest.id == request_id).with_for_update()
+            )
+            if request is None or request.user_id != user.id:
+                raise ApiError(404, "not_found", "No such leave request.")
+            if answer == "cancel":
+                action.status = "cancelled"
+                audit.record(
+                    action="assistant.leave.cancel.dismissed",
+                    outcome=audit.SUCCESS,
+                    target_type="leave_request",
+                    target_id=str(request.id),
+                    actor_id=user.id,
+                    session=session,
+                )
+                session.commit()
+                return respond(
+                    answer,
+                    AgentReply("cancelled", "Okay — your leave request has not been changed."),
+                )
+            if request.status != "pending":
+                raise ApiError(
+                    409, "not_pending", f"This leave request is already {request.status}."
+                )
+            action.status = "executed"
+            try:
+                leave_service.cancel(session, request, user)
+            except LeaveRuleError as error:
+                session.rollback()
+                raise ApiError(error.status_code, error.code, error.message) from None
+            return respond(
+                answer,
+                AgentReply(
+                    "done",
+                    f"Your {request.leave_type} leave request "
+                    f"({request.start_date:%d %b %Y} to {request.end_date:%d %b %Y}) "
+                    "has been cancelled.",
+                    result_id=str(request.id),
+                ),
+            )
         done = finish_action(graphs, action, approved=answer == "confirm")
         return respond(
             answer,
@@ -228,9 +419,26 @@ def chat(
             ),
         )
 
+    # Deterministic cancellation handling runs before the supervisor model.
+    continuing_leave_cancellation = (
+        incoming.task == "leave"
+        and bool(incoming.draft)
+        and incoming.draft.get("intent") == "cancel_leave"
+    )
+    if _is_leave_cancel_intent(body.message) or continuing_leave_cancellation:
+        if scope_for(current.roles, "leave:create") is None:
+            return respond("leave_cancel", AgentReply("refused", "You do not have access to that."))
+        reply = _leave_cancel_reply(session, user, conversation_id, body.message)
+        return respond("leave_cancel", reply)
+
     try:
         route = route_message(model, body.message, incoming.task)
-    except ProviderError:
+    except ProviderError as error:
+        emit(
+            "chat.provider_error",
+            provider=error.provider,
+            retryable=error.retryable,
+        )
         raise ApiError(
             503, "model_unavailable", "The AI service is unavailable. Try again shortly."
         ) from None
@@ -246,7 +454,6 @@ def chat(
         )
         return respond(route, AgentReply("refused", "You do not have access to that."))
 
-    # A saved draft only carries over while the person stays on the same task.
     draft = incoming.draft if incoming.task and incoming.task == TASK_OF_ROUTE.get(route) else None
     agent_context = AgentContext(
         session=session,
@@ -278,11 +485,17 @@ def chat(
             reply = AgentReply(result.status, result.text, citations=result.citations)
         else:
             reply = AgentReply("answered", HELP_TEXT)
-    except ProviderError:
+    except ProviderError as error:
+        emit(
+            "chat.provider_error",
+            provider=error.provider,
+            retryable=error.retryable,
+        )
         raise ApiError(
             503, "model_unavailable", "The AI service is unavailable. Try again shortly."
         ) from None
-    except AnswerError:
+    except AnswerError as error:
+        emit("chat.answer_error", error_type=type(error).__name__, route=route)
         raise ApiError(
             502, "bad_model_output", "The AI service gave an unusable reply. Try again."
         ) from None

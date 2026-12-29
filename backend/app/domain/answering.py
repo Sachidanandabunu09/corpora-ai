@@ -57,7 +57,7 @@ def _clean(text: str) -> str:
 
 def build_messages(question: str, hits: Sequence[SearchHit]) -> list[ChatMessage]:
     sources = "\n".join(
-        f'<source id="{number}" title="{_clean(str(hit.metadata.get("title", "")))}">\n'
+        f'<source id="{number}" title="{html.escape(str(hit.metadata.get("title", "")))}">\n'
         f"{_clean(hit.text)}\n</source>"
         for number, hit in enumerate(hits, 1)
     )

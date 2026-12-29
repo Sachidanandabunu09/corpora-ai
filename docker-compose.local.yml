@@ -1,0 +1,32 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: corpora
+      POSTGRES_PASSWORD: corpora # local development only
+      POSTGRES_DB: corpora
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corpora -d corpora"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://corpora:corpora@db:5432/corpora
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://corpora:corpora@db:5432/corpora
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

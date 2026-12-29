@@ -10,13 +10,16 @@ from app.core.request_context import current_request_id
 
 SUCCESS, DENIED, FAILURE = "success", "denied", "failure"
 _SECRET_KEY = re.compile(r"password|secret|token|authorization|api[_-]?key|cookie", re.IGNORECASE)
+_USAGE_COUNT_KEY = re.compile(r"^(input|output)_tokens$", re.IGNORECASE)
 
 
 def scrub(value: Any) -> Any:
     """Replace the value of any secret-looking key, at any depth."""
     if isinstance(value, dict):
         return {
-            key: "[removed]" if _SECRET_KEY.search(str(key)) else scrub(item)
+            key: "[removed]"
+            if _SECRET_KEY.search(str(key)) and not _USAGE_COUNT_KEY.match(str(key))
+            else scrub(item)
             for key, item in value.items()
         }
     if isinstance(value, list):

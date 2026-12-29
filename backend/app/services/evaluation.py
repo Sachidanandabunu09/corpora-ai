@@ -1,4 +1,7 @@
 import json
+import math
+import statistics
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +30,52 @@ class RetrievalScores:
     @property
     def mrr(self) -> float:
         return self.reciprocal_rank_sum / self.questions if self.questions else 0.0
+
+
+@dataclass
+class WorkflowExtractionScores:
+    cases: int = 0
+    passed: int = 0
+    checked_fields: int = 0
+    correct_fields: int = 0
+    failures: list[str] = field(default_factory=list)
+
+    @property
+    def accuracy(self) -> float:
+        return self.passed / self.cases if self.cases else 0.0
+
+    @property
+    def field_accuracy(self) -> float:
+        return self.correct_fields / self.checked_fields if self.checked_fields else 0.0
+
+
+def evaluate_workflow_extraction(
+    cases: list[dict],
+    extract: Callable[[dict], dict | None],
+    *,
+    delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> WorkflowExtractionScores:
+    """Score labeled field extraction and forbidden-field absence, without workflow writes."""
+    scores = WorkflowExtractionScores()
+    for index, case in enumerate(cases):
+        if index and delay_seconds:
+            sleep(delay_seconds)
+        values = extract(case) or {}
+        checks = [
+            (key, values.get(key) == expected) for key, expected in case.get("expected", {}).items()
+        ]
+        checks.extend((key, bool(values.get(key))) for key in case.get("required", []))
+        checks.extend((key, key not in values) for key in case.get("forbidden", []))
+        passed = all(correct for _, correct in checks)
+        scores.cases += 1
+        scores.passed += int(passed)
+        scores.checked_fields += len(checks)
+        scores.correct_fields += sum(correct for _, correct in checks)
+        if not passed:
+            failed = ", ".join(key for key, correct in checks if not correct)
+            scores.failures.append(f"{case['id']} ({case['workflow']}): {failed}")
+    return scores
 
 
 def load_questions(path: Path) -> list[dict]:
@@ -58,10 +107,6 @@ def evaluate_retrieval(
 # ---------------------------------------------------------------------------------------
 # Full answer evaluation: every question goes through retrieval, answering and grading.
 # ---------------------------------------------------------------------------------------
-
-import math
-import statistics
-import time
 
 from app.domain.answering import Answer, AnswerError, parse_json_object
 from app.domain.ports import ChatMessage, ChatModel, ProviderError

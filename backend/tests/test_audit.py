@@ -34,7 +34,7 @@ def test_failed_login_is_logged_without_the_password(client: TestClient, session
     assert known.outcome == unknown.outcome == "failure"
     assert known.actor_id is not None
     assert unknown.actor_id is None
-    assert unknown.details == {"email": "nobody@nexora.example"}
+    assert known.details is unknown.details is None
     assert "my-secret-guess-123" not in str([known.details, unknown.details])
 
 
@@ -44,6 +44,16 @@ def test_text_that_is_not_an_email_is_not_stored(client: TestClient, session: Se
 
     (entry,) = entries(session, "auth.login")
     assert entry.details is None
+
+
+@pytest.mark.usefixtures("seeded")
+def test_email_shaped_pasted_password_is_not_stored(client: TestClient, session: Session) -> None:
+    pasted_password = "synthetic-audit-marker@example.invalid"
+    login(client, email=pasted_password)
+
+    (entry,) = entries(session, "auth.login")
+    assert entry.details is None
+    assert pasted_password not in str(entry.details)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -104,7 +114,13 @@ def test_secrets_are_removed_from_details(session: Session) -> None:
         action="test.event",
         outcome=audit.SUCCESS,
         target_type="test",
-        details={"password": "x", "nested": {"API_KEY": "y", "ok": 1}, "items": [{"token": "z"}]},
+        details={
+            "password": "x",
+            "nested": {"API_KEY": "y", "ok": 1},
+            "items": [{"token": "z"}],
+            "input_tokens": 10,
+            "output_tokens": 5,
+        },
     )
 
     (entry,) = entries(session, "test.event")
@@ -112,6 +128,8 @@ def test_secrets_are_removed_from_details(session: Session) -> None:
         "password": "[removed]",
         "nested": {"API_KEY": "[removed]", "ok": 1},
         "items": [{"token": "[removed]"}],
+        "input_tokens": 10,
+        "output_tokens": 5,
     }
 
 

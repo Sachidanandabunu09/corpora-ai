@@ -180,5 +180,5 @@ def test_question_file_matches_the_policies() -> None:
     questions = load_questions(REPO_ROOT / "evals" / "questions.jsonl")
     available = {p.stem for p in DEFAULT_DIRECTORY.glob("*.md")}
 
-    assert len(questions) == 50
+    assert len(questions) == 53
     assert {q["source"] for q in questions if q["source"]} <= available

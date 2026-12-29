@@ -6,10 +6,10 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import AccessRequest, User
+from app.adapters.db.models import AccessRequest, AuditLog, PendingAction, User, UserRole
 from app.api.providers import get_chat_model, get_checkpointer, get_embedder
 from app.main import app
 from tests.fakes import FakeEmbedder
@@ -44,7 +44,7 @@ def inbox(client, email):
 
 
 @pytest.mark.usefixtures("seeded")
-def test_manager_approves_then_it_fulfils(client: TestClient) -> None:
+def test_manager_approves_then_it_fulfils(client: TestClient, session: Session) -> None:
     created = submit(client)
     request_id = created.json()["id"]
     assert (created.status_code, created.json()["status"]) == (201, "pending_manager")
@@ -57,6 +57,17 @@ def test_manager_approves_then_it_fulfils(client: TestClient) -> None:
     assert act(client, RAHUL, request_id, "fulfil", "fulfil").json()["status"] == "fulfilled"
     assert act(client, RAHUL, request_id, "fulfil", "fulfil").status_code == 409
     assert listed(client, ARJUN) == []
+    events = session.scalars(
+        select(AuditLog).where(
+            AuditLog.action.in_(("access.request", "access.approve", "access.fulfil"))
+        )
+    ).all()
+    assert {event.action for event in events} == {
+        "access.request",
+        "access.approve",
+        "access.fulfil",
+    }
+    assert all(event.outcome == "success" and event.target_id == request_id for event in events)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -131,5 +142,95 @@ def test_chat_request_waits_for_an_exact_yes(client: TestClient, session: Sessio
         assert done["status"] == "done" and count() == 1
         owner = session.get(AccessRequest, uuid.UUID(done["result_id"])).user_id
         assert session.get(User, owner).email == NEHA
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.usefixtures("seeded")
+def test_chat_rejection_does_not_create_an_access_request(
+    client: TestClient, session: Session
+) -> None:
+    model = StubChat(
+        json.dumps({"route": "access_request"}),
+        json.dumps({"resource": "Finance folder", "justification": "Quarterly audit work"}),
+    )
+    saver = InMemorySaver()
+    app.dependency_overrides[get_chat_model] = lambda: model
+    app.dependency_overrides[get_checkpointer] = lambda: saver
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    headers = auth(client, NEHA)
+
+    try:
+        proposal = client.post(
+            "/api/v1/chat",
+            json={"message": "I need the finance folder for quarterly audit work"},
+            headers=headers,
+        ).json()
+        assert proposal["status"] == "needs_confirmation"
+        assert session.scalar(select(func.count()).select_from(AccessRequest)) == 0
+
+        declined = client.post(
+            "/api/v1/chat",
+            json={
+                "message": "no",
+                "context": proposal["context"],
+                "conversation_id": proposal["conversation_id"],
+            },
+            headers=headers,
+        ).json()
+
+        session.expire_all()
+        action = session.scalar(select(PendingAction))
+        assert declined["status"] == "cancelled"
+        assert session.scalar(select(func.count()).select_from(AccessRequest)) == 0
+        assert action.action == "access.request" and action.status == "cancelled"
+        assert {"assistant.access.proposed", "assistant.access.cancelled"} <= set(
+            session.scalars(select(AuditLog.action))
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.usefixtures("seeded")
+def test_access_confirmation_rechecks_request_permission(
+    client: TestClient, session: Session
+) -> None:
+    model = StubChat(
+        json.dumps({"route": "access_request"}),
+        json.dumps({"resource": "Finance folder", "justification": "Quarterly audit work"}),
+    )
+    app.dependency_overrides[get_chat_model] = lambda: model
+    app.dependency_overrides[get_checkpointer] = lambda: InMemorySaver()
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    headers = auth(client, NEHA)
+
+    try:
+        proposal = client.post(
+            "/api/v1/chat",
+            json={"message": "I need the finance folder for quarterly audit work"},
+            headers=headers,
+        ).json()
+        assert proposal["status"] == "needs_confirmation"
+        session.execute(
+            delete(UserRole).where(
+                UserRole.user_id == session.scalar(select(User.id).where(User.email == NEHA)),
+                UserRole.role == "employee",
+            )
+        )
+        session.commit()
+
+        denied = client.post(
+            f"/api/v1/actions/{proposal['context']['action_id']}/confirm", headers=headers
+        )
+
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "forbidden"
+        assert session.scalar(select(func.count()).select_from(AccessRequest)) == 0
+        action = session.scalar(
+            select(PendingAction).where(PendingAction.id == proposal["context"]["action_id"])
+        )
+        assert action.action == "access.request" and action.status == "pending"
+        denied_action = session.scalar(select(AuditLog.action).where(AuditLog.outcome == "denied"))
+        assert denied_action == "access:request"
     finally:
         app.dependency_overrides.clear()

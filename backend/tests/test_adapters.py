@@ -9,6 +9,7 @@ from app.adapters.llm.fallback import FallbackChat
 from app.adapters.llm.gemini import GeminiChat
 from app.adapters.llm.groq import GroqChat
 from app.adapters.vector.memory import InMemoryVectorStore
+from app.core import telemetry
 from app.core.config import Settings
 from app.domain.ports import ChatMessage, ChunkRecord, ProviderError
 
@@ -61,6 +62,29 @@ def test_gemini_chat_request_and_response() -> None:
     assert seen["body"]["generationConfig"]["temperature"] == 0.2
 
 
+def test_model_usage_telemetry_contains_only_provider_model_and_aggregates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[dict] = []
+    monkeypatch.setattr(
+        telemetry._LOGGER,
+        "log",
+        lambda _level, message: events.append(json.loads(message)),
+    )
+    private_prompt = "synthetic-private-prompt"
+
+    result = GeminiChat(KEY, "m1", client=client_for(gemini_ok)).generate(
+        [ChatMessage("user", private_prompt)]
+    )
+
+    event = next(item for item in events if item["event"] == "llm.call")
+    assert event["provider"] == "gemini" and event["model"] == "m1"
+    assert event["input_tokens"] == result.input_tokens == 7
+    assert event["output_tokens"] == result.output_tokens == 2
+    assert event["latency_ms"] == result.latency_ms
+    assert KEY not in json.dumps(event) and private_prompt not in json.dumps(event)
+
+
 def test_groq_chat_request_and_response() -> None:
     seen = {}
 
@@ -96,6 +120,35 @@ def test_rate_limits_are_retried_then_succeed() -> None:
     assert result.text == "ready" and len(calls) == 3 and waits == [2.0, 2.0]
 
 
+def test_provider_retry_telemetry_records_status_and_attempt_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[dict] = []
+    monkeypatch.setattr(
+        telemetry._LOGGER,
+        "log",
+        lambda _level, message: events.append(json.loads(message)),
+    )
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(429, text="synthetic-private-provider-body")
+        return gemini_ok(_request)
+
+    GeminiChat(KEY, "m1", client=client_for(handler), sleep=lambda _seconds: None).generate(
+        [ChatMessage("user", "synthetic-private-prompt")]
+    )
+
+    retry = next(item for item in events if item["event"] == "llm.retry")
+    assert retry["provider"] == "gemini" and retry["attempt"] == 1
+    assert retry["status_code"] == 429
+    assert KEY not in json.dumps(retry)
+    assert "synthetic-private" not in json.dumps(retry)
+
+
 def test_persistent_server_errors_become_retryable_provider_errors() -> None:
     chat = GeminiChat(
         KEY,
@@ -121,6 +174,21 @@ def test_bad_key_is_not_retryable_and_never_leaks_the_key() -> None:
         GeminiChat(KEY, "m", client=client_for(handler)).generate(MESSAGES)
 
     assert not error.value.retryable and len(calls) == 1 and KEY not in str(error.value)
+
+
+def test_provider_error_bodies_are_not_propagated() -> None:
+    response_body = f"auth failed for {KEY}; echoed customer-private-context"
+    with pytest.raises(ProviderError) as error:
+        GeminiChat(
+            KEY,
+            "m",
+            client=client_for(lambda _request: httpx.Response(503, text=response_body)),
+            sleep=lambda _seconds: None,
+        ).generate(MESSAGES)
+
+    assert "503" in str(error.value)
+    assert KEY not in str(error.value)
+    assert "customer-private-context" not in str(error.value)
 
 
 def test_network_failures_do_not_leak_the_key() -> None:
@@ -162,6 +230,26 @@ def test_fallback_moves_on_only_for_temporary_failures() -> None:
 
     with pytest.raises(ProviderError, match="down"):
         FallbackChat([down, Stub(ProviderError("b", "down", retryable=True))]).generate(MESSAGES)
+
+
+def test_fallback_telemetry_records_retry_without_error_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[dict] = []
+    monkeypatch.setattr(
+        telemetry._LOGGER,
+        "log",
+        lambda _level, message: events.append(json.loads(message)),
+    )
+    error_text = "synthetic-private-provider-error"
+    down, healthy = Stub(ProviderError("a", error_text, retryable=True)), Stub()
+
+    FallbackChat([down, healthy]).generate(MESSAGES)
+
+    event = next(item for item in events if item["event"] == "llm.fallback")
+    assert event["provider"] == "a" and event["attempt"] == 1
+    assert event["retryable"] is True and event["fallback_available"] is True
+    assert error_text not in json.dumps(event)
 
 
 def embed_handler(dimensions: int, seen: list):

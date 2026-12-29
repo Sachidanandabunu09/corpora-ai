@@ -17,6 +17,8 @@ import json
 import math
 import sys
 from dataclasses import asdict
+from datetime import date
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -25,7 +27,10 @@ from app.adapters.db.seed import seed
 from app.adapters.db.session import SessionLocal
 from app.adapters.factory import ConfigError, build_chat_model, build_embedder
 from app.adapters.vector.pgvector import PgVectorStore
+from app.agents.access_graph import extract_access_draft
+from app.agents.leave_graph import extract_leave_draft
 from app.agents.supervisor import route_message
+from app.agents.ticket_graph import extract_ticket_draft
 from app.core import clock
 from app.core.config import settings
 from app.domain.answering import AnswerError, answer_question
@@ -36,6 +41,7 @@ from app.services.evaluation import (
     evaluate_answers,
     evaluate_retrieval,
     evaluate_routing,
+    evaluate_workflow_extraction,
     load_questions,
     wilson_interval,
 )
@@ -43,7 +49,7 @@ from app.services.ingestion import REPO_ROOT, ingest_directory
 from app.services.users import UserRuleError, create_user
 
 ROUTING_DELAY = 1.0  # seconds between model calls, to respect free-tier limits
-USAGE = "Usage: python -m app.cli create-admin EMAIL NAME | seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] | eval-routing | eval-compare [--delay S] [--questions N]"
+USAGE = "Usage: python -m app.cli create-admin EMAIL NAME | seed | smoke | ingest [--force] | search EMAIL QUESTION | eval-retrieval | ask EMAIL QUESTION | eval-answers [--delay S] [--limit N] [--output PATH] | eval-workflows [--delay S] [--output PATH] | eval-routing | eval-compare [--delay S] [--questions N]"
 
 
 def run_seed() -> int:
@@ -220,8 +226,8 @@ def _percent(successes: int, total: int) -> str:
 
 
 def run_eval_answers(args: list[str]) -> int:
-    """Run the 50 test questions through retrieval, answering and grading. Uses free-tier calls."""
-    delay, limit, rest = 3.0, None, list(args)
+    """Run the labeled questions through retrieval, answering and grading."""
+    delay, limit, output_path, rest = 3.0, None, None, list(args)
     try:
         while rest:
             flag, value = rest.pop(0), rest.pop(0)
@@ -229,6 +235,8 @@ def run_eval_answers(args: list[str]) -> int:
                 delay = float(value)
             elif flag == "--limit":
                 limit = int(value)
+            elif flag == "--output":
+                output_path = value
             else:
                 raise ValueError(flag)
     except (ValueError, IndexError):
@@ -292,10 +300,73 @@ def run_eval_answers(args: list[str]) -> int:
         )
         if r.judge_reason:
             print(f"    judge: {r.judge_reason}")
-    out = REPO_ROOT / "evals" / "results" / "latest-answers.json"
+    out = (
+        Path(output_path)
+        if output_path
+        else REPO_ROOT / "evals" / "results" / "latest-answers.json"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps([asdict(r) for r in results], indent=2), encoding="utf-8")
-    print(f"\nDetails saved to {out.relative_to(REPO_ROOT)}")
+    print(f"\nDetails saved to {out}")
+    return 0
+
+
+def run_eval_workflows(args: list[str]) -> int:
+    """Measure labeled leave, ticket and access draft extraction without creating requests."""
+    delay, output_path, rest = ROUTING_DELAY, None, list(args)
+    try:
+        while rest:
+            flag, value = rest.pop(0), rest.pop(0)
+            if flag == "--delay":
+                delay = float(value)
+            elif flag == "--output":
+                output_path = value
+            else:
+                raise ValueError(flag)
+    except (ValueError, IndexError):
+        print(USAGE)
+        return 2
+
+    try:
+        model = build_chat_model(settings)
+        cases = load_questions(REPO_ROOT / "evals" / "workflows.jsonl")
+
+        def extract(case: dict) -> dict | None:
+            workflow = case["workflow"]
+            if workflow == "leave":
+                return extract_leave_draft(
+                    model,
+                    message=case["message"],
+                    draft=case.get("draft"),
+                    today=date.fromisoformat(case["today"]),
+                )
+            if workflow == "ticket":
+                return extract_ticket_draft(model, message=case["message"], draft=case.get("draft"))
+            if workflow == "access":
+                return extract_access_draft(model, message=case["message"], draft=case.get("draft"))
+            raise ValueError(f"Unknown workflow in evaluation dataset: {workflow}")
+
+        scores = evaluate_workflow_extraction(cases, extract, delay_seconds=delay)
+    except (ConfigError, ProviderError, AnswerError, ValueError) as error:
+        print(f"Evaluation stopped: {error}")
+        return 1
+
+    print(f"Workflow extraction cases: {scores.cases}")
+    print(f"Case accuracy: {scores.passed}/{scores.cases} = {scores.accuracy:.1%}")
+    print(
+        f"Field accuracy: {scores.correct_fields}/{scores.checked_fields} = "
+        f"{scores.field_accuracy:.1%}"
+    )
+    for failure in scores.failures:
+        print(f"  failed: {failure}")
+    out = (
+        Path(output_path)
+        if output_path
+        else REPO_ROOT / "evals" / "results" / "latest-workflows.json"
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(asdict(scores), indent=2), encoding="utf-8")
+    print(f"Details saved to {out}")
     return 0
 
 
@@ -422,6 +493,7 @@ def main(argv: list[str]) -> int:
         "search": run_search,
         "ask": run_ask,
         "eval-answers": run_eval_answers,
+        "eval-workflows": run_eval_workflows,
     }
     command, args = (argv[0], argv[1:]) if argv else ("", [])
     if command in simple and not args:

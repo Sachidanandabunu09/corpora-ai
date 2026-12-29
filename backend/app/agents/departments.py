@@ -5,6 +5,7 @@ services the API uses. Balance and status lookups go through the MCP tools. They
 results for the chat to show.
 """
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -56,6 +57,12 @@ def _day(value: str) -> str:
     return date.fromisoformat(value).strftime("%a %d %b %Y")
 
 
+def _requested_leave_year(message: str, default_year: int) -> int:
+    """Use an explicitly mentioned calendar year; otherwise use the current year."""
+    match = re.search(r"(?<!\d)(20\d{2})(?!\d)", message)
+    return int(match.group(1)) if match else default_year
+
+
 def handle_hr(route: str, ctx: AgentContext) -> AgentReply:
     if route == "leave_request":
         outcome = start_leave_run(
@@ -77,17 +84,18 @@ def handle_hr(route: str, ctx: AgentContext) -> AgentReply:
             outcome.result_id,
         )
     if route == "leave_balance":
-        data = ctx.tools().call("get_leave_balance", year=ctx.today.year)
+        year = _requested_leave_year(ctx.message, ctx.today.year)
+        data = ctx.tools().call("get_leave_balance", year=year)
         if not data["ok"]:
             return AgentReply("refused", data["message"])
         if not data["balances"]:
-            return AgentReply("answered", f"You have no leave balances for {ctx.today.year}.")
+            return AgentReply("answered", f"You have no leave balances for {year}.")
         lines = [
             f"{r['leave_type'].capitalize()} leave: {r['available_days']} of {r['total_days']} days "
             f"available ({r['used_days']} used, {r['pending_days']} waiting for approval)."
             for r in data["balances"]
         ]
-        return AgentReply("answered", f"Your leave for {ctx.today.year}:\n" + "\n".join(lines))
+        return AgentReply("answered", f"Your leave for {year}:\n" + "\n".join(lines))
     if route == "leave_status":
         data = ctx.tools().call("list_my_leave_requests")
         if not data["ok"]:

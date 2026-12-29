@@ -1,9 +1,11 @@
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 
+from app.core.telemetry import emit
 from app.domain.ports import ProviderError
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
@@ -34,18 +36,48 @@ def post_json(
             response = client.post(url, headers=headers, json=payload)
         except httpx.TransportError as error:
             if attempt == max_attempts:
+                emit(
+                    "llm.provider_error",
+                    level=logging.WARNING,
+                    provider=provider,
+                    attempt=attempt,
+                    error_type=type(error).__name__,
+                    retryable=True,
+                )
                 raise ProviderError(
                     provider, f"network error ({type(error).__name__})", retryable=True
                 ) from None
+            emit(
+                "llm.retry",
+                level=logging.WARNING,
+                provider=provider,
+                attempt=attempt,
+                max_attempts=max_attempts,
+                error_type=type(error).__name__,
+            )
             sleep(_delay(None, attempt))
             continue
         if response.status_code == 200:
             return response.json()
         retryable = response.status_code in RETRYABLE_STATUS
         if retryable and attempt < max_attempts:
+            emit(
+                "llm.retry",
+                level=logging.WARNING,
+                provider=provider,
+                attempt=attempt,
+                max_attempts=max_attempts,
+                status_code=response.status_code,
+            )
             sleep(_delay(response, attempt))
             continue
-        raise ProviderError(
-            provider, f"HTTP {response.status_code}: {response.text[:200]}", retryable=retryable
+        emit(
+            "llm.provider_error",
+            level=logging.WARNING,
+            provider=provider,
+            attempt=attempt,
+            status_code=response.status_code,
+            retryable=retryable,
         )
+        raise ProviderError(provider, f"HTTP {response.status_code}", retryable=retryable)
     raise AssertionError("unreachable")

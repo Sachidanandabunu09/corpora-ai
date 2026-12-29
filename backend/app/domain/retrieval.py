@@ -1,7 +1,9 @@
 from collections.abc import Iterable
+from time import perf_counter
 
+from app.core.telemetry import emit
 from app.domain.permissions import scope_for
-from app.domain.ports import Embedder, SearchHit, VectorStore
+from app.domain.ports import Embedder, ProviderError, SearchHit, VectorStore
 
 # Which permission unlocks which document visibility.
 VISIBILITY_PERMISSIONS = {"general": "policy:read", "hr": "hr_doc:read", "it": "it_doc:read"}
@@ -24,6 +26,24 @@ def retrieve(
     visibilities = allowed_visibilities(roles)
     if not question.strip() or not visibilities:
         return []
-    return store.search(
-        embedder.embed_query(question), limit=limit, allowed_visibilities=visibilities
+    started = perf_counter()
+    try:
+        hits = store.search(
+            embedder.embed_query(question), limit=limit, allowed_visibilities=visibilities
+        )
+    except ProviderError as error:
+        emit(
+            "rag.retrieval.error",
+            provider=error.provider,
+            retryable=error.retryable,
+            duration_ms=round((perf_counter() - started) * 1000),
+        )
+        raise
+    emit(
+        "rag.retrieval",
+        duration_ms=round((perf_counter() - started) * 1000),
+        hit_count=len(hits),
+        limit=limit,
+        visibility_count=len(visibilities),
     )
+    return hits

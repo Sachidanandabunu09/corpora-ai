@@ -36,14 +36,11 @@ def login(body: LoginRequest, session: SessionDep) -> TokenResponse:
     user = session.scalar(select(User).where(User.email == body.email.strip().lower()))
     password_ok = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
     if user is None or not user.is_active or not password_ok:
-        attempted = body.email.strip().lower()[:254]
         audit.record(
             action="auth.login",
             outcome=audit.FAILURE,
             target_type="user",
             actor_id=user.id if user else None,
-            # Only keep text that looks like an email, in case a password was typed there.
-            details={"email": attempted} if "@" in attempted else None,
         )
         raise ApiError(401, "invalid_credentials", "Incorrect email or password.")
     audit.record(

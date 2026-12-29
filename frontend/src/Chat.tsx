@@ -1,5 +1,5 @@
 import Heading from "./Heading";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api";
 
 type Citation = { number: number; title: string; source_path: string; excerpt: string; score?: number };
@@ -28,6 +28,7 @@ export default function Chat({ draft }: { draft?: { text: string } }) {
   const [last, setLast] = useState("");
   const [historyBusy, setHistoryBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Conversation>();
+  const [historyWidth, setHistoryWidth] = useState(280);
   const input = useRef<HTMLInputElement>(null);
 
   const refreshConversations = useCallback(async () => {
@@ -99,7 +100,10 @@ export default function Chat({ draft }: { draft?: { text: string } }) {
     void call(`/actions/${context!.action_id}/${verb}`, {}, verb === "confirm" ? "Confirm" : "Cancel");
 
   return (
-    <main className={source ? "chat with-source" : "chat chat-history-layout"}>
+    <main
+      className={source ? "chat with-source" : "chat chat-history-layout"}
+      style={{ "--history-width": `${historyWidth}px` } as CSSProperties}
+    >
       <aside className="conversation-sidebar" aria-label="Conversation history">
         <div className="history-heading"><span className="eyebrow">Your conversations</span><button className="primary" onClick={newConversation}>＋ New</button></div>
         {historyBusy && <p className="muted">Loading history…</p>}
@@ -127,6 +131,43 @@ export default function Chat({ draft }: { draft?: { text: string } }) {
           })}
         </div>
       </aside>
+      {!source && (
+        <div
+          className="history-resizer"
+          role="separator"
+          aria-label="Resize conversation history"
+          aria-orientation="vertical"
+          aria-valuenow={historyWidth}
+          aria-valuemin={220}
+          aria-valuemax={480}
+          aria-valuetext={`${historyWidth} pixels`}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const main = event.currentTarget.parentElement;
+            if (!main) return;
+
+            const styles = window.getComputedStyle(main);
+            const paddingLeft = Number.parseFloat(styles.paddingLeft) || 0;
+            const rect = main.getBoundingClientRect();
+            const nextWidth = event.clientX - rect.left - paddingLeft;
+
+            setHistoryWidth(Math.max(220, Math.min(480, nextWidth)));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              setHistoryWidth((width) => Math.max(220, width - 20));
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              setHistoryWidth((width) => Math.min(480, width + 20));
+            }
+          }}
+        />
+      )}
       <section className="chat-thread">
         {messages.length === 0 && (
           <div>

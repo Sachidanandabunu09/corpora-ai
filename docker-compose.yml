@@ -1,18 +1,34 @@
 services:
-  db:
-    image: pgvector/pgvector:pg17
+  migrate:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: ./backend/.env
     environment:
-      POSTGRES_USER: corpora
-      POSTGRES_PASSWORD: corpora   # local development only
-      POSTGRES_DB: corpora
-    ports:
-      - "127.0.0.1:5433:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U corpora -d corpora"]
-      interval: 5s
-      retries: 10
+      PORT: ${PORT:-8000}
+    command: ["/app/backend/.venv/bin/alembic", "upgrade", "head"]
+    restart: "no"
 
-volumes:
-  pgdata:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file: ./backend/.env
+    environment:
+      PORT: ${PORT:-8000}
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:${PORT:-8000}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/backend/.venv/bin/python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT:-8000}/api/v1/ready', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
