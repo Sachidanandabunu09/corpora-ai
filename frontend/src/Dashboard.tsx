@@ -78,7 +78,7 @@ export default function Dashboard({ me, ask, viewRequests }: { me: Me; ask: (pro
   return (
     <main className="home dashboard">
       <div className="wrap">
-        <div className="dashboard-heading"><div><p className="eyebrow">NEXORA WORKSPACE / OVERVIEW</p><h1><Heading text={`Good to see you, ${me.full_name.split(" ")[0]}.`} /></h1><p className="muted">Your work, requests and updates in one place.</p></div><span className="today-label">Your workspace</span></div>
+        <div className="dashboard-heading"><div><p className="eyebrow">NEXORA WORKSPACE / OVERVIEW</p><h1><Heading text={`Good to see you, ${me.full_name.split(" ")[0]}.`} /></h1><p className="muted">Your work, requests and updates in one place.{me.manager ? ` You report to ${me.manager}.` : ""}</p></div><span className="today-label">Your workspace</span></div>
         <form className="dashboard-ask" onSubmit={(e) => { e.preventDefault(); const value = new FormData(e.currentTarget).get("ask"); if (typeof value === "string" && value.trim()) ask(value.trim()); }}><span aria-hidden="true">✳</span><input name="ask" aria-label="Ask CORPORA" placeholder="Ask about a policy, leave or IT issue…" /><button className="primary">Ask CORPORA</button></form>
         <div className="actions">
           {ACTIONS.map(([label, prompt]) => <button key={label} className="outline" onClick={() => ask(prompt)}>{label}</button>)}

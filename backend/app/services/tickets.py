@@ -167,6 +167,11 @@ def add_comment(
 
 def update(session: Session, ticket: Ticket, actor: User, changes: dict[str, Any]) -> Ticket:
     """Apply an IT agent's changes (status, priority, assignee). Permission is checked by the caller."""
+    if ticket.status == "closed":
+        if "status" in changes and changes["status"] != ticket.status:
+            check_transition(ticket.status, changes["status"])
+        if any(key != "status" or value != ticket.status for key, value in changes.items()):
+            raise TicketRuleError("ticket_closed", "A closed ticket cannot be changed.", 409)
     before = (ticket.status, ticket.priority, ticket.assignee_id)
     if "status" in changes:
         check_transition(ticket.status, changes["status"])
@@ -180,14 +185,16 @@ def update(session: Session, ticket: Ticket, actor: User, changes: dict[str, Any
     if "assignee_id" in changes:
         assignee_id = changes["assignee_id"]
         if assignee_id is not None:
+            assignee = session.get(User, assignee_id)
             is_support = session.scalar(
                 select(UserRole.role).where(
                     UserRole.user_id == assignee_id, UserRole.role == "it_support"
                 )
             )
-            if not is_support:
+            if assignee is None or not assignee.is_active or not is_support:
                 raise TicketRuleError(
-                    "invalid_assignee", "Tickets can only be assigned to IT support staff."
+                    "invalid_assignee",
+                    "Tickets can only be assigned to active IT support staff.",
                 )
         ticket.assignee_id = assignee_id
     _history(session, ticket, actor, before)

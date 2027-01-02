@@ -1,25 +1,49 @@
 import Heading from "./Heading";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Me } from "./api";
 
 type Row = { id: string; user_id: string; leave_type: string; start_date: string; end_date: string; days: number; reason: string | null; status: string; requester: string; decider: string | null; decided_at: string | null };
+type Balance = { leave_type: string; year: number; total_days: number; used_days: number; pending_days: number; available_days: number };
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
 export default function Leave({ me, approver }: { me: Me; approver: boolean }) {
   const [rows, setRows] = useState<Row[]>();
+  const [balances, setBalances] = useState<Balance[]>([]);
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState<string>();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const load = useCallback(() => api<Row[]>("/leave/requests?limit=200").then(setRows).catch((x: Error) => setError(x.message)), []);
-  useEffect(() => { void load(); }, [load]);
+  const loadBalances = useCallback(() => api<Balance[]>("/leave/balances").then(setBalances).catch((x: Error) => setError(x.message)), []);
+  useEffect(() => { void load(); void loadBalances(); }, [load, loadBalances]);
 
   async function act(path: string, body: object, question: string) {
     if (!confirm(question)) return;
     setError("");
-    try { await api(path, body); } catch (x) { setError((x as Error).message); }
-    await load();
+    setNotice("");
+    try {
+      await api(path, body);
+      setNotice("Leave request updated.");
+    } catch (x) { setError((x as Error).message); }
+    await Promise.all([load(), loadBalances()]);
   }
+
+  async function apply(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setError("");
+    setNotice("");
+    try {
+      const result = await api<{ duplicate?: boolean; warnings?: string[] }>("/leave/requests", Object.fromEntries(new FormData(form)), "POST", { "Idempotency-Key": key });
+      form.reset();
+      setKey(crypto.randomUUID());
+      setNotice(result.duplicate ? "That leave request was already submitted." : `Leave request submitted${result.warnings?.length ? `: ${result.warnings.join(" ")}` : "."}`);
+      await Promise.all([load(), loadBalances()]);
+    } catch (x) { setError((x as Error).message); }
+  }
+
   const y = month.getFullYear(), m = month.getMonth();
   const blanks = (month.getDay() + 6) % 7;
   const days = new Date(y, m + 1, 0).getDate();
@@ -31,6 +55,31 @@ export default function Leave({ me, approver }: { me: Me; approver: boolean }) {
     <main className="pad">
       <h1><Heading text="Leave" /></h1>
       {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="muted" role="status">{notice}</p>}
+      <section className="panel">
+        <h2>Apply for leave</h2>
+        {balances.length > 0 && (
+          <div className="balances">
+            {balances.map((b) => (
+              <div key={`${b.leave_type}-${b.year}`} className="meter">
+                <span>{b.leave_type} leave · {b.year}</span><b>{b.available_days}</b>
+                <span className="muted">days available</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <form className="stack" onSubmit={apply} onChange={() => setKey(crypto.randomUUID())}>
+          <label>Leave type
+            <select name="leave_type" defaultValue="annual">
+              <option value="annual">Annual</option><option value="sick">Sick</option><option value="casual">Casual</option>
+            </select>
+          </label>
+          <label>Start date<input name="start_date" type="date" required /></label>
+          <label>End date<input name="end_date" type="date" required /></label>
+          <label>Reason (optional)<textarea name="reason" rows={2} maxLength={500} /></label>
+          <button className="primary">Submit request</button>
+        </form>
+      </section>
       <div className="filter">
         <button className="outline" aria-label="Previous month" onClick={() => move(-1)}>←</button>
         <strong>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</strong>
@@ -58,7 +107,7 @@ export default function Leave({ me, approver }: { me: Me; approver: boolean }) {
       </label>
       <div className="split">
         <section className="panel">
-          {!rows && <p className="muted">Loading…</p>}
+          {!rows && !error && <p className="muted">Loading…</p>}
           {shown?.length === 0 && <p className="muted">No leave requests here.</p>}
           {shown?.map((r) => (
             <button key={r.id} className="entry" aria-pressed={r.id === open} onClick={() => setOpen(r.id)}>

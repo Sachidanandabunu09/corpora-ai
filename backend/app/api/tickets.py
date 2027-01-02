@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import Ticket, TicketEvent, User
+from app.adapters.db.models import Ticket, TicketEvent, User, UserRole
 from app.adapters.db.scoping import visible_user_filter
 from app.api.access import Access, require_permission
 from app.api.deps import SessionDep
@@ -33,6 +33,11 @@ class TicketPatch(BaseModel):
     status: Status | None = None
     priority: Priority | None = None
     assignee_id: uuid.UUID | None = None  # send null to unassign
+
+
+class AgentOut(BaseModel):
+    id: uuid.UUID
+    full_name: str
 
 
 class TicketOut(BaseModel):
@@ -124,6 +129,24 @@ def list_tickets(
     if status:
         query = query.where(Ticket.status == status)
     return [_out(session, t) for t in session.scalars(query)]
+
+
+@router.get("/tickets/agents")
+def list_ticket_agents(
+    session: SessionDep,
+    _: Annotated[Access, Depends(require_permission("ticket:update"))],
+) -> list[AgentOut]:
+    """Active IT support staff who can be assigned tickets."""
+    rows = session.scalars(
+        select(User)
+        .join(UserRole, UserRole.user_id == User.id)
+        .where(
+            User.is_active.is_(True),
+            UserRole.role == "it_support",
+        )
+        .order_by(User.full_name)
+    )
+    return [AgentOut(id=user.id, full_name=user.full_name) for user in rows]
 
 
 @router.get("/tickets/{ticket_id}")

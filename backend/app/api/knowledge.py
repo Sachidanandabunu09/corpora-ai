@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.adapters.db import audit
 from app.adapters.vector.pgvector import PgVectorStore
-from app.api.access import Access, require_permission
+from app.api.access import Access, ai_rate_limit, require_permission
 from app.api.deps import SessionDep
 from app.api.providers import get_chat_model, get_embedder
 from app.core.config import settings
@@ -51,6 +51,7 @@ def ask(
     access: Annotated[Access, Depends(require_permission("policy:read"))],
     embedder: Annotated[Embedder, Depends(get_embedder)],
     chat: Annotated[ChatModel, Depends(get_chat_model)],
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> AskResponse:
     """Answer from company documents the user may read. Not the same as the later /chat."""
     actor = access.current.user.id

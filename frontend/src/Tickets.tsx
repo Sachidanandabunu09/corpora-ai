@@ -4,6 +4,7 @@ import { api, type Me } from "./api";
 import Thread from "./Thread";
 
 type Ticket = { id: string; title: string; description: string; priority: string; status: string; requester: string; assignee: string | null; assignee_id: string | null; created_at: string; updated_at: string };
+type Agent = { id: string; full_name: string };
 // Mirrors the server's transition rules; the server still enforces them.
 const NEXT: Record<string, string[]> = { open: ["in_progress", "resolved", "closed"], in_progress: ["open", "resolved", "closed"], resolved: ["open", "closed"], closed: [] };
 const words = (s: string) => s.replaceAll("_", " ");
@@ -11,6 +12,7 @@ const day = (s: string) => new Date(s).toLocaleDateString();
 
 export default function Tickets({ me, agent }: { me: Me; agent: boolean }) {
   const [rows, setRows] = useState<Ticket[]>();
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState<string>();
   const [error, setError] = useState("");
@@ -20,6 +22,12 @@ export default function Tickets({ me, agent }: { me: Me; agent: boolean }) {
     [status],
   );
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!agent) return;
+    api<Agent[]>("/tickets/agents")
+      .then((list) => setAgents(Array.isArray(list) ? list.filter((a) => a && a.full_name) : []))
+      .catch(() => setAgents([]));
+  }, [agent]);
 
   async function run(work: () => Promise<unknown>) {
     setError("");
@@ -45,7 +53,7 @@ export default function Tickets({ me, agent }: { me: Me; agent: boolean }) {
       {error && <p className="error" role="alert">{error}</p>}
       <details className="panel">
         <summary>Raise a ticket</summary>
-        <form className="stack" onSubmit={raise}>
+        <form className="stack" onSubmit={raise} onChange={() => setKey(crypto.randomUUID())}>
           <label>Title<input name="title" minLength={3} maxLength={120} required /></label>
           <label>What is happening?<textarea name="description" minLength={5} maxLength={2000} rows={4} required /></label>
           <label>Priority<select name="priority" defaultValue="medium"><option>low</option><option>medium</option><option>high</option></select></label>
@@ -60,7 +68,7 @@ export default function Tickets({ me, agent }: { me: Me; agent: boolean }) {
       </label>
       <div className="split">
         <section className="panel">
-          {!rows && <p className="muted">Loading…</p>}
+          {!rows && !error && <p className="muted">Loading…</p>}
           {rows?.length === 0 && <p className="muted">No tickets here.</p>}
           {rows?.map((t) => (
             <button key={t.id} className="entry" aria-pressed={t.id === open} onClick={() => setOpen(t.id)}>
@@ -85,6 +93,12 @@ export default function Tickets({ me, agent }: { me: Me; agent: boolean }) {
                   </select>
                 </label>
                 <label>Priority<select value={current.priority} onChange={(e) => change({ priority: e.target.value })}><option>low</option><option>medium</option><option>high</option></select></label>
+                <label>Assignee
+                  <select value={current.assignee_id ?? ""} onChange={(e) => change({ assignee_id: e.target.value || null })}>
+                    <option value="">Unassigned</option>
+                    {agents.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}
+                  </select>
+                </label>
                 <button className="outline" onClick={() => change({ assignee_id: current.assignee_id === me.id ? null : me.id })}>
                   {current.assignee_id === me.id ? "Unassign me" : "Assign to me"}
                 </button>

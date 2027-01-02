@@ -56,6 +56,13 @@ class Changing(Row):
     )
 
 
+class Department(Row, Base):
+    __tablename__ = "departments"
+    __table_args__ = (UniqueConstraint("name"),)
+
+    name: Mapped[str]
+
+
 class User(Changing, Base):
     __tablename__ = "users"
 

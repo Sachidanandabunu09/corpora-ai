@@ -15,4 +15,4 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   }
   return data as T;
 }
-export type Me = { id: string; full_name: string; department: string; roles: string[] };
+export type Me = { id: string; full_name: string; email?: string; department: string; designation?: string | null; manager?: string | null; roles: string[] };

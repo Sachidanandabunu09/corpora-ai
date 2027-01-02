@@ -1,4 +1,3 @@
-
 import logging
 from functools import lru_cache
 from pathlib import Path
@@ -23,9 +22,7 @@ ALEMBIC_CONFIG = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 @lru_cache(maxsize=1)
 def _migration_head() -> str | None:
-    return ScriptDirectory.from_config(
-        Config(str(ALEMBIC_CONFIG))
-    ).get_current_head()
+    return ScriptDirectory.from_config(Config(str(ALEMBIC_CONFIG))).get_current_head()
 
 
 def _database_failure_fields(error: SQLAlchemyError) -> dict[str, str | None]:
@@ -66,9 +63,9 @@ def readiness(response: Response) -> dict[str, str]:
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
-            revisions = connection.execute(
-                text("SELECT version_num FROM alembic_version")
-            ).scalars().all()
+            revisions = (
+                connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+            )
 
     except SQLAlchemyError as error:
         emit(

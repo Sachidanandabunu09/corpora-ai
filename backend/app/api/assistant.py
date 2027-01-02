@@ -9,20 +9,29 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.adapters.db import audit
-from app.adapters.db.models import Conversation, PendingAction
-from app.agents.common import NotWaitingError, Outcome, fingerprint
+from app.adapters.db.models import (
+    Conversation,
+    ConversationMessage,
+    LeaveRequest,
+    PendingAction,
+    User,
+)
+from app.agents.common import NotWaitingError, Outcome, fingerprint, resume_run
 from app.agents.leave_graph import start_leave_run
 from app.agents.ticket_graph import start_ticket_run
-from app.api.access import Access, require_permission
+from app.api.access import Access, ai_rate_limit, require_permission
 from app.api.deps import CurrentUserDep, SessionDep
 from app.api.providers import GraphRegistry, get_graphs
 from app.core import clock
 from app.core.errors import ApiError
+from app.core.telemetry import emit
+from app.domain.leave import LeaveRuleError
 from app.domain.permissions import scope_for
 from app.domain.ports import ProviderError
+from app.services import leave as leave_service
 
 router = APIRouter()
 Graphs = Annotated[GraphRegistry, Depends(get_graphs)]
@@ -85,16 +94,47 @@ def _response(conversation_id: uuid.UUID, outcome: Outcome) -> AssistantResponse
 
 def _conversation(
     session: SessionDep, user_id: uuid.UUID, wanted: uuid.UUID | None, title: str
-) -> uuid.UUID:
+) -> tuple[uuid.UUID, bool]:
     if wanted:
         existing = session.get(Conversation, wanted)
         if existing is None or existing.user_id != user_id:
             raise ApiError(404, "not_found", "No such conversation.")
-        return existing.id
+        return existing.id, False
     conversation = Conversation(user_id=user_id, title=title)
     session.add(conversation)
     session.commit()
-    return conversation.id
+    return conversation.id, True
+
+
+def _discard_new_conversation(
+    session: SessionDep, conversation_id: uuid.UUID, graphs: GraphRegistry
+) -> None:
+    """Remove a conversation created by a request whose model call failed."""
+    session.rollback()
+    pending = session.scalars(
+        select(PendingAction).where(PendingAction.conversation_id == conversation_id)
+    ).all()
+    thread_ids = [
+        str(action.params["thread_id"])
+        for action in pending
+        if isinstance(action.params, dict) and action.params.get("thread_id")
+    ]
+    try:
+        session.execute(
+            delete(PendingAction).where(PendingAction.conversation_id == conversation_id)
+        )
+        conversation = session.get(Conversation, conversation_id)
+        if conversation is not None:
+            session.delete(conversation)
+        session.commit()
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        return
+    for thread_id in thread_ids:
+        try:
+            graphs.checkpointer.delete_thread(thread_id)
+        except Exception as error:  # noqa: BLE001
+            emit("conversation.checkpoint_cleanup_failed", error_type=type(error).__name__)
 
 
 def _unavailable() -> ApiError:
@@ -107,10 +147,13 @@ def leave_assistant(
     session: SessionDep,
     access: Annotated[Access, Depends(require_permission("leave:create"))],
     graphs: Graphs,
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> AssistantResponse:
     """Understand a leave request in plain words. Nothing is submitted until it is confirmed."""
     user = access.current.user
-    conversation_id = _conversation(session, user.id, body.conversation_id, "Leave request")
+    conversation_id, created = _conversation(
+        session, user.id, body.conversation_id, "Leave request"
+    )
     try:
         outcome = start_leave_run(
             graphs.leave(),
@@ -121,6 +164,8 @@ def leave_assistant(
             today=clock.today(),
         )
     except ProviderError:
+        if created:
+            _discard_new_conversation(session, conversation_id, graphs)
         raise _unavailable() from None
     audit.record(
         action="assistant.leave",
@@ -139,10 +184,11 @@ def ticket_assistant(
     session: SessionDep,
     access: Annotated[Access, Depends(require_permission("ticket:create"))],
     graphs: Graphs,
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> AssistantResponse:
     """Describe an IT problem in plain words. Offers any documented fix, then asks before raising a ticket."""
     user = access.current.user
-    conversation_id = _conversation(session, user.id, body.conversation_id, "IT support")
+    conversation_id, created = _conversation(session, user.id, body.conversation_id, "IT support")
     try:
         outcome = start_ticket_run(
             graphs.ticket(),
@@ -152,6 +198,8 @@ def ticket_assistant(
             draft=body.draft.model_dump(exclude_none=True) if body.draft else None,
         )
     except ProviderError:
+        if created:
+            _discard_new_conversation(session, conversation_id, graphs)
         raise _unavailable() from None
     audit.record(
         action="assistant.ticket",
@@ -201,11 +249,58 @@ def usable_action(
     return action
 
 
-def finish_action(
-    graphs: GraphRegistry, action: PendingAction, *, approved: bool
-) -> AssistantResponse:
-    from app.agents.common import resume_run
+def _finish_leave_cancel(session: SessionDep, action: PendingAction, *, approved: bool) -> Outcome:
+    request_id = uuid.UUID(action.params["payload"]["request_id"])
+    request = session.scalar(
+        select(LeaveRequest).where(LeaveRequest.id == request_id).with_for_update()
+    )
+    if request is None or request.user_id != action.user_id:
+        raise ApiError(404, "not_found", "No such leave request.")
+    if not approved:
+        action.status = "cancelled"
+        audit.record(
+            action="assistant.leave.cancel.dismissed",
+            outcome=audit.SUCCESS,
+            target_type="leave_request",
+            target_id=str(request.id),
+            actor_id=action.user_id,
+            session=session,
+        )
+        session.commit()
+        return Outcome(
+            action.params.get("thread_id", str(action.id)),
+            "cancelled",
+            "Okay — your leave request has not been changed.",
+            {},
+            str(action.id),
+        )
+    if request.status != "pending":
+        raise ApiError(409, "not_pending", f"This leave request is already {request.status}.")
+    action.status = "executed"
+    actor = session.get(User, action.user_id)
+    if actor is None:
+        raise ApiError(404, "not_found", "No such leave request.")
+    try:
+        cancelled = leave_service.cancel(session, request, actor)
+    except LeaveRuleError as error:
+        session.rollback()
+        raise ApiError(error.status_code, error.code, error.message) from None
+    return Outcome(
+        action.params.get("thread_id", str(action.id)),
+        "done",
+        f"Your {cancelled.leave_type} leave request "
+        f"({cancelled.start_date:%d %b %Y} to {cancelled.end_date:%d %b %Y}) has been cancelled.",
+        {},
+        str(action.id),
+        result_id=str(cancelled.id),
+    )
 
+
+def finish_action(
+    session: SessionDep, graphs: GraphRegistry, action: PendingAction, *, approved: bool
+) -> Outcome:
+    if action.action == "leave.cancel":
+        return _finish_leave_cancel(session, action, approved=approved)
     try:
         outcome = resume_run(
             graphs.for_action(action.action), action.params["thread_id"], approved=approved
@@ -214,18 +309,69 @@ def finish_action(
         raise ApiError(409, "not_pending", "This action was already handled.") from None
     except ProviderError:
         raise _unavailable() from None
-    return _response(action.conversation_id, outcome)
+    return outcome
+
+
+def _record_action_outcome(
+    session: SessionDep, action: PendingAction, outcome: Outcome, *, approved: bool
+) -> None:
+    session.add(
+        ConversationMessage(
+            conversation_id=action.conversation_id,
+            role="user",
+            content="Confirm" if approved else "Cancel",
+        )
+    )
+    session.add(
+        ConversationMessage(
+            conversation_id=action.conversation_id,
+            role="assistant",
+            content=outcome.reply,
+            metadata_json={
+                "status": outcome.status,
+                "summary": outcome.summary,
+                "result_id": outcome.result_id,
+            },
+        )
+    )
+    conversation = session.get(Conversation, action.conversation_id)
+    if conversation is not None:
+        conversation.updated_at = datetime.now(UTC)
+    audit.record(
+        action="assistant.action",
+        outcome=audit.SUCCESS,
+        target_type="pending_action",
+        target_id=str(action.id),
+        actor_id=action.user_id,
+        details={"action": action.action, "approved": approved, "status": outcome.status},
+        session=session,
+    )
+    session.commit()
 
 
 @router.post("/actions/{action_id}/confirm")
 def confirm_action(
-    action_id: uuid.UUID, session: SessionDep, current: CurrentUserDep, graphs: Graphs
+    action_id: uuid.UUID,
+    session: SessionDep,
+    current: CurrentUserDep,
+    graphs: Graphs,
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> AssistantResponse:
-    return finish_action(graphs, usable_action(session, action_id, current), approved=True)
+    action = usable_action(session, action_id, current)
+    outcome = finish_action(session, graphs, action, approved=True)
+    _record_action_outcome(session, action, outcome, approved=True)
+    return _response(action.conversation_id, outcome)
 
 
 @router.post("/actions/{action_id}/cancel")
 def cancel_action(
-    action_id: uuid.UUID, session: SessionDep, current: CurrentUserDep, graphs: Graphs
+    action_id: uuid.UUID,
+    session: SessionDep,
+    current: CurrentUserDep,
+    graphs: Graphs,
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> AssistantResponse:
-    return finish_action(graphs, usable_action(session, action_id, current), approved=False)
+    action = usable_action(session, action_id, current)
+    outcome = finish_action(session, graphs, action, approved=False)
+    _record_action_outcome(session, action, outcome, approved=False)
+    return _response(action.conversation_id, outcome)

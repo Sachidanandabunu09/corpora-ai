@@ -6,7 +6,7 @@ type Row = { id: string; user_id: string; requester: string; resource: string; j
 const TEXT: Record<string, string> = { pending_manager: "Waiting for manager", pending_it: "Waiting for IT", fulfilled: "Granted", rejected: "Rejected" };
 const day = (s: string) => new Date(s).toLocaleDateString();
 
-export default function Access({ me }: { me: Me }) {
+export default function Access({ me, canApprove = false, canFulfil = false }: { me: Me; canApprove?: boolean; canFulfil?: boolean }) {
   const [rows, setRows] = useState<Row[]>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -27,6 +27,15 @@ export default function Access({ me }: { me: Me }) {
       setError((x as Error).message);
     }
   }
+
+  async function act(path: string, body: object, question: string) {
+    if (!confirm(question)) return;
+    setError("");
+    try {
+      await api(path, body);
+      await load();
+    } catch (x) { setError((x as Error).message); }
+  }
   const shown = rows?.filter((r) => !status || r.status === status);
 
   return (
@@ -44,7 +53,7 @@ export default function Access({ me }: { me: Me }) {
           {Object.entries(TEXT).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       </label>
-      {!rows && <p className="muted">Loading…</p>}
+      {!rows && !error && <p className="muted">Loading…</p>}
       {shown?.length === 0 && <p className="muted">No access requests here.</p>}
       {shown?.map((r) => (
         <details key={r.id} className="panel">
@@ -53,6 +62,18 @@ export default function Access({ me }: { me: Me }) {
           <p className="muted">Requested {day(r.created_at)}, last updated {day(r.updated_at)}</p>
           {r.approver && <p>Approved by {r.approver}</p>}
           {r.fulfiller && <p>Handled by IT: {r.fulfiller}</p>}
+          {r.user_id !== me.id && r.status === "pending_manager" && canApprove && (
+            <div className="filter">
+              <button className="primary" onClick={() => void act(`/access-requests/${r.id}/decision`, { decision: "approve" }, "Approve this access request?")}>Approve</button>
+              <button className="outline" onClick={() => void act(`/access-requests/${r.id}/decision`, { decision: "reject" }, "Reject this access request?")}>Reject</button>
+            </div>
+          )}
+          {r.user_id !== me.id && r.status === "pending_it" && canFulfil && (
+            <div className="filter">
+              <button className="primary" onClick={() => void act(`/access-requests/${r.id}/fulfil`, { decision: "fulfil" }, "Grant this access request?")}>Grant access</button>
+              <button className="outline" onClick={() => void act(`/access-requests/${r.id}/fulfil`, { decision: "reject" }, "Reject this access request?")}>Reject</button>
+            </div>
+          )}
         </details>
       ))}
     </main>

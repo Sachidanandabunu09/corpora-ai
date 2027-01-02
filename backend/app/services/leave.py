@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import LeaveBalance, LeaveRequest, User
+from app.adapters.db.models import LeaveBalance, LeaveRequest, User, UserRole
 from app.domain.leave import COMPANY_HOLIDAYS, LeaveRuleError, check_dates
 
 
@@ -99,7 +99,11 @@ def plan(
     lock: bool = False,
 ) -> LeavePlan:
     """Check every rule for a request. Raises LeaveRuleError if it would be refused."""
-    if user.manager_id is None:
+    manager = session.get(User, user.manager_id) if user.manager_id else None
+    is_manager = (
+        session.get(UserRole, (manager.id, "manager")) is not None if manager is not None else False
+    )
+    if manager is None or not manager.is_active or not is_manager or manager.id == user.id:
         raise LeaveRuleError(
             "no_approver", "You have no manager set, so there is nobody to approve this request."
         )

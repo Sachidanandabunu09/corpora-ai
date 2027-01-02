@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.adapters.db.session import SessionLocal, engine
+from app.core import rate_limit
 from app.main import app
 
 TEST_PASSWORD = "correct-horse-battery"
@@ -44,14 +45,23 @@ def database() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def clean_tables() -> Iterator[None]:
+    rate_limit.login_ip_limiter.clear()
+    rate_limit.login_account_limiter.clear()
+    rate_limit.ai_limiter.clear()
     yield
     with engine.begin() as connection:
+        # The test database role is a superuser; replica mode disables the append-only
+        # truncate guard for teardown only. Production never runs this statement.
+        connection.execute(text("SET LOCAL session_replication_role = replica"))
         connection.execute(
             text(
                 "TRUNCATE document_chunks, documents, audit_logs, pending_actions, conversations, access_requests, ticket_events, tickets,"
                 " leave_requests, leave_balances, user_roles, users CASCADE"
             )
         )
+    rate_limit.login_ip_limiter.clear()
+    rate_limit.login_account_limiter.clear()
+    rate_limit.ai_limiter.clear()
 
 
 @pytest.fixture

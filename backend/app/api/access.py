@@ -5,8 +5,10 @@ from uuid import UUID
 from fastapi import Depends
 
 from app.adapters.db import audit
-from app.api.deps import CurrentUser, get_current_user
+from app.api.deps import CurrentUser, CurrentUserDep, get_current_user
+from app.core.config import settings
 from app.core.errors import ApiError
+from app.core.rate_limit import ai_limiter
 from app.domain.permissions import Scope, can_act_on, scope_for
 
 
@@ -43,3 +45,16 @@ def require_permission(permission: str) -> Callable[..., Access]:
         return Access(current=current, permission=permission, scope=scope)
 
     return dependency
+
+
+def ai_rate_limit(current: CurrentUserDep) -> None:
+    retry_after = ai_limiter.hit(
+        f"ai:{current.user.id}", settings.ai_request_limit, settings.ai_window_seconds
+    )
+    if retry_after is not None:
+        raise ApiError(
+            429,
+            "rate_limited",
+            "Too many AI requests. Please wait and try again.",
+            headers={"Retry-After": str(retry_after)},
+        )

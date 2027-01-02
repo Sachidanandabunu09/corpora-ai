@@ -28,6 +28,11 @@ def ingest_document(
     session: Session, embedder: Embedder, source_path: str, text: str, *, force: bool = False
 ) -> tuple[str, int]:
     """Store one document. Returns ("added" | "updated" | "unchanged", chunks written)."""
+    if embedder.dimensions != EMBEDDING_DIMENSIONS:
+        raise ValueError(
+            f"The database stores {EMBEDDING_DIMENSIONS}-dimension vectors, "
+            f"but the embedder produces {embedder.dimensions}"
+        )
     store = PgVectorStore(session)
     content_hash = hashlib.sha256(text.encode()).hexdigest()
     document = session.scalar(select(Document).where(Document.source_path == source_path))

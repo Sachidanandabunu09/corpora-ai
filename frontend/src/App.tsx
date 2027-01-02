@@ -83,7 +83,18 @@ export default function App() {
       <div className="app-content">{wantsSignIn ? <SignIn done={() => setSignedIn(true)} /> : <Landing signIn={() => { setWantsSignIn(true); window.scrollTo(0, 0); }} />}</div>
     </div>
   );
-  if (!me) return <p className="pad">{error || "Loading your workspace…"}</p>;
+  if (!me) return (
+    <div className="app-root">
+      <div className="app-content pad">
+        {error ? (
+          <>
+            <p className="error" role="alert">{error}</p>
+            <button className="outline" onClick={() => { sessionStorage.removeItem("token"); location.reload(); }}>Sign in again</button>
+          </>
+        ) : <p className="muted">Loading your workspace…</p>}
+      </div>
+    </div>
+  );
   const approver = ["leave:approve", "access:approve", "access:fulfil"].some((p) => p in perms);
   const pages = ["Overview", "Assistant", "My requests", "Leave", "Access", "Tickets", "Knowledge", "People", ...("user:manage" in perms ? ["Admin"] : []), ...(approver ? ["Approvals"] : [])];
 
@@ -102,7 +113,7 @@ export default function App() {
             return <button key={p} aria-current={p === page ? "page" : undefined} onClick={() => { setPage(p); setMobileNavOpen(false); }}><span aria-hidden="true"><Icon size={17} /></span>{p}</button>;
           })}
         </nav>
-        <div className="workspace-account"><span className="who">{me.full_name}</span><button className="signout-button" onClick={() => { sessionStorage.removeItem("token"); location.reload(); }}>Sign out</button></div>
+        <div className="workspace-account"><span className="who">{me.full_name}<small>{me.roles.filter((r) => r !== "employee").map((r) => r.replaceAll("_", " ")).join(" · ") || me.department}</small></span><button className="signout-button" onClick={() => { sessionStorage.removeItem("token"); location.reload(); }}>Sign out</button></div>
       </header>
       {page === "Overview" && <Dashboard me={me} ask={(text) => { setDraft({ text }); setPage("Assistant"); }} viewRequests={() => setPage("My requests")} />}
       <div hidden={page !== "Assistant"} className="home">
@@ -110,11 +121,11 @@ export default function App() {
       </div>
       {page === "My requests" && <Requests me={me} />}
       {page === "Leave" && <Leave me={me} approver={"leave:approve" in perms} />}
-      {page === "Access" && <Access me={me} />}
+      {page === "Access" && <Access me={me} canApprove={"access:approve" in perms} canFulfil={"access:fulfil" in perms} />}
       {page === "People" && <People />}
       {page === "Admin" && <Admin me={me} />}
       {page === "Tickets" && <Tickets me={me} agent={"ticket:update" in perms} />}
-      {page === "Knowledge" && <Knowledge ask={(text) => { setDraft({ text }); setPage("Assistant"); }} />}
+      {page === "Knowledge" && <Knowledge ask={(text) => { setDraft({ text }); setPage("Assistant"); }} perms={perms} />}
       {page === "Approvals" && <Approvals />}
     </div>
       </div>

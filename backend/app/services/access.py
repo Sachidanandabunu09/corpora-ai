@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import AccessRequest, User
+from app.adapters.db.models import AccessRequest, User, UserRole
 from app.domain.access import (
     FULFILLED,
     OPEN_STATUSES,
@@ -29,7 +29,10 @@ def plan(session: Session, user: User, *, resource: str, justification: str) -> 
     """Refuse a request that cannot be submitted; return the manager who would decide it."""
     resource, _ = clean_text(resource, justification)
     manager = session.get(User, user.manager_id) if user.manager_id else None
-    if manager is None or not manager.is_active or manager.id == user.id:
+    is_manager = (
+        session.get(UserRole, (manager.id, "manager")) is not None if manager is not None else False
+    )
+    if manager is None or not manager.is_active or not is_manager or manager.id == user.id:
         raise AccessRuleError("no_approver", "You have no manager set who could approve this.")
     duplicate = session.scalar(
         select(AccessRequest.id).where(

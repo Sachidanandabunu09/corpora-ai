@@ -5,13 +5,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.adapters.db import audit
-from app.adapters.db.models import Document, DocumentChunk, User, UserRole
+from app.adapters.db.models import (
+    Department,
+    Document,
+    DocumentChunk,
+    User,
+    UserRole,
+)
 from app.adapters.db.scoping import visible_user_filter
-from app.api.access import Access, require_permission
+from app.api.access import Access, ai_rate_limit, require_permission
 from app.api.deps import CurrentUser, CurrentUserDep, SessionDep
 from app.api.providers import get_embedder
 from app.core.errors import ApiError
@@ -20,7 +26,7 @@ from app.domain.permissions import scope_for
 from app.domain.ports import Embedder, ProviderError
 from app.domain.retrieval import allowed_visibilities
 from app.services import users as user_service
-from app.services.ingestion import ingest_document
+from app.services.ingestion import EMBEDDING_DIMENSIONS, ingest_document
 
 router = APIRouter()
 
@@ -33,9 +39,21 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     department: str
+    designation: str | None
     manager_id: uuid.UUID | None
     is_active: bool
     roles: list[str]
+
+
+class DepartmentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    user_count: int
+    document_count: int
+
+
+class DepartmentIn(BaseModel):
+    name: str = Field(min_length=2, max_length=59)
 
 
 class UserIn(BaseModel):
@@ -83,6 +101,7 @@ def _user_out(session: Session, user: User) -> UserOut:
         email=user.email,
         full_name=user.full_name,
         department=user.department,
+        designation=user.designation,
         manager_id=user.manager_id,
         is_active=user.is_active,
         roles=sorted(roles),
@@ -160,6 +179,77 @@ def _require_manage(current: CurrentUser, *keys: str) -> None:
             raise ApiError(403, "forbidden", "You do not have permission to manage this document.")
 
 
+def _department_out(session: Session, department: Department) -> DepartmentOut:
+    user_count = session.scalar(
+        select(func.count()).select_from(User).where(User.department == department.name)
+    )
+    document_count = session.scalar(
+        select(func.count()).select_from(Document).where(Document.department == department.name)
+    )
+    return DepartmentOut(
+        id=department.id,
+        name=department.name,
+        user_count=int(user_count or 0),
+        document_count=int(document_count or 0),
+    )
+
+
+@router.get("/admin/departments")
+def list_departments(
+    session: SessionDep,
+    _: Annotated[Access, Depends(require_permission("user:manage"))],
+) -> list[DepartmentOut]:
+    rows = session.scalars(select(Department).order_by(Department.name))
+    return [_department_out(session, row) for row in rows]
+
+
+@router.post("/admin/departments", status_code=201)
+def create_department(
+    body: DepartmentIn,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("user:manage"))],
+) -> DepartmentOut:
+    try:
+        department = user_service.create_department(session, body.name, access.current.user.id)
+    except user_service.UserRuleError as error:
+        raise _rule(error) from None
+    return _department_out(session, department)
+
+
+@router.patch("/admin/departments/{department_id}")
+def update_department(
+    department_id: uuid.UUID,
+    body: DepartmentIn,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("user:manage"))],
+) -> DepartmentOut:
+    department = session.get(Department, department_id)
+    if department is None:
+        raise ApiError(404, "not_found", "No such department.")
+    try:
+        department = user_service.rename_department(
+            session, department, body.name, access.current.user.id
+        )
+    except user_service.UserRuleError as error:
+        raise _rule(error) from None
+    return _department_out(session, department)
+
+
+@router.delete("/admin/departments/{department_id}", status_code=204)
+def delete_department(
+    department_id: uuid.UUID,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("user:manage"))],
+) -> None:
+    department = session.get(Department, department_id)
+    if department is None:
+        raise ApiError(404, "not_found", "No such department.")
+    try:
+        user_service.delete_department(session, department, access.current.user.id)
+    except user_service.UserRuleError as error:
+        raise _rule(error) from None
+
+
 @router.get("/documents")
 def list_documents(
     session: SessionDep,
@@ -210,8 +300,9 @@ def upload_document(
     session: SessionDep,
     current: CurrentUserDep,
     embedder: Annotated[Embedder, Depends(get_embedder)],
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> UploadOut:
-    """Add a document, or re-ingest a new version of one with the same file name."""
+    """Add a document, or re-ingest the uploaded document with the same file name."""
     if not any(scope_for(current.roles, p) for p in MANAGE_PERMISSIONS.values()):
         _require_manage(current, "hr", "it")
     try:
@@ -222,12 +313,16 @@ def upload_document(
     if department not in MANAGE_PERMISSIONS:
         raise ApiError(422, "invalid_document", "department must be hr or it.")
     _require_manage(current, department, parsed.visibility)
-    existing = session.scalar(
-        select(Document).where(Document.source_path.endswith(f"/{body.filename}", autoescape=True))
-    )
+    source_path = f"uploads/{body.filename}"
+    existing = session.scalar(select(Document).where(Document.source_path == source_path))
     if existing:
         _require_manage(current, existing.department.lower(), existing.visibility)
-    source_path = existing.source_path if existing else f"uploads/{body.filename}"
+    if embedder.dimensions != EMBEDDING_DIMENSIONS:
+        raise ApiError(
+            503,
+            "embedding_configuration",
+            f"The embedding service must produce {EMBEDDING_DIMENSIONS}-dimension vectors.",
+        )
     try:
         result, chunks = ingest_document(session, embedder, source_path, body.content)
     except ProviderError:

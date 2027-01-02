@@ -4,12 +4,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from app.adapters.db import audit
 from app.adapters.db.models import AuditLog
 from app.api.access import Access, require_permission
 from app.api.deps import SessionDep
+from app.core.errors import ApiError
 
 router = APIRouter()
 
@@ -32,14 +33,25 @@ def list_audit_logs(
     access: Annotated[Access, Depends(require_permission("audit:read"))],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     before: datetime | None = None,
+    before_id: uuid.UUID | None = None,
     action: Annotated[str | None, Query(max_length=100)] = None,
     outcome: Annotated[str | None, Query(pattern="^(success|denied|failure)$")] = None,
     actor_id: uuid.UUID | None = None,
 ) -> list[AuditEntry]:
-    """Newest first. Pass the last entry's created_at as `before` to get the next page."""
+    """Newest first. Pass the last entry's created_at (and id) for the next page."""
+    if before_id is not None and before is None:
+        raise ApiError(422, "invalid_input", "before_id requires before.")
     query = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
     if before:
-        query = query.where(AuditLog.created_at < before)
+        if before_id is not None:
+            query = query.where(
+                or_(
+                    AuditLog.created_at < before,
+                    and_(AuditLog.created_at == before, AuditLog.id < before_id),
+                )
+            )
+        else:
+            query = query.where(AuditLog.created_at < before)
     if action:
         query = query.where(AuditLog.action == action)
     if outcome:

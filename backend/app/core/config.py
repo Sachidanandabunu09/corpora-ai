@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     jwt_secret: str = DEV_JWT_SECRET
     access_token_minutes: int = 60
     seed_password: str | None = None
+    cors_origins: str = ""
+    login_account_limit: int = 10
+    login_ip_limit: int = 60
+    login_window_seconds: int = 900
+    ai_request_limit: int = 60
+    ai_window_seconds: int = 60
 
     # Models and providers. Change these in .env to swap providers without touching code.
     chat_providers: str = "gemini,groq"  # tried in this order
@@ -63,6 +69,10 @@ class Settings(BaseSettings):
     @property
     def sqlalchemy_url(self) -> str:
         return self.database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @model_validator(mode="after")
     def require_real_secret_in_production(self) -> "Settings":

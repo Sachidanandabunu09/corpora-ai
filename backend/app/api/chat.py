@@ -16,20 +16,18 @@ from app.adapters.vector.pgvector import PgVectorStore
 from app.agents.common import fingerprint
 from app.agents.departments import AgentContext, AgentReply, handle_hr, handle_it
 from app.agents.supervisor import route_message
-from app.api.access import Access, require_permission
+from app.api.access import Access, ai_rate_limit, require_permission
 from app.api.assistant import Graphs, finish_action, usable_action
 from app.api.deps import SessionDep
-from app.api.providers import get_chat_model, get_embedder
+from app.api.providers import get_chat_model, get_checkpointer, get_embedder
 from app.core import clock
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.core.telemetry import emit
 from app.domain.answering import AnswerError, answer_question
-from app.domain.leave import LeaveRuleError
 from app.domain.permissions import scope_for
 from app.domain.ports import ChatModel, Embedder, ProviderError
 from app.domain.routing import DEPARTMENTS, HELP_TEXT, ROUTE_PERMISSIONS, TASK_OF_ROUTE, shortcut
-from app.services import leave as leave_service
 from app.tools.client import ToolClient
 
 router = APIRouter()
@@ -273,24 +271,46 @@ def conversation_messages(
     return [MessageOut.model_validate(row, from_attributes=True) for row in rows]
 
 
-@router.delete("/conversations/{conversation_id}", status_code=204)
-def delete_conversation(
-    conversation_id: uuid.UUID,
-    session: SessionDep,
-    access: Annotated[Access, Depends(require_permission("policy:read"))],
+def _delete_conversation_rows(
+    session: SessionDep, conversation: Conversation, checkpointer: Any
 ) -> None:
-    conversation = session.get(Conversation, conversation_id)
-    if conversation is None or conversation.user_id != access.current.user.id:
-        raise ApiError(404, "not_found", "No such conversation.")
+    pending = session.scalars(
+        select(PendingAction).where(PendingAction.conversation_id == conversation.id)
+    ).all()
+    thread_ids = [
+        str(action.params["thread_id"])
+        for action in pending
+        if isinstance(action.params, dict) and action.params.get("thread_id")
+    ]
     try:
         session.execute(
-            delete(PendingAction).where(PendingAction.conversation_id == conversation_id)
+            delete(PendingAction).where(PendingAction.conversation_id == conversation.id)
         )
         session.delete(conversation)
         session.commit()
     except Exception:
         session.rollback()
         raise
+    delete_thread = getattr(checkpointer, "delete_thread", None)
+    if delete_thread:
+        for thread_id in thread_ids:
+            try:
+                delete_thread(thread_id)
+            except Exception as error:  # noqa: BLE001
+                emit("conversation.checkpoint_cleanup_failed", error_type=type(error).__name__)
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(
+    conversation_id: uuid.UUID,
+    session: SessionDep,
+    access: Annotated[Access, Depends(require_permission("policy:read"))],
+    checkpointer: Annotated[Any, Depends(get_checkpointer)],
+) -> None:
+    conversation = session.get(Conversation, conversation_id)
+    if conversation is None or conversation.user_id != access.current.user.id:
+        raise ApiError(404, "not_found", "No such conversation.")
+    _delete_conversation_rows(session, conversation, checkpointer)
 
 
 @router.post("/chat")
@@ -301,27 +321,51 @@ def chat(
     graphs: Graphs,
     model: Annotated[ChatModel, Depends(get_chat_model)],
     embedder: Annotated[Embedder, Depends(get_embedder)],
+    _rate_limit: Annotated[None, Depends(ai_rate_limit)],
 ) -> ChatResponse:
     current, user = access.current, access.current.user
     incoming = body.context or ChatContext()
     conversation_id = body.conversation_id
-    if conversation_id is None:
-        row = Conversation(user_id=user.id, title=body.message.strip()[:72] or "New conversation")
-        session.add(row)
-        session.commit()
-        conversation_id = row.id
-    else:
+    if conversation_id is not None:
         existing = session.get(Conversation, conversation_id)
         if existing is None or existing.user_id != user.id:
             raise ApiError(404, "not_found", "No such conversation.")
+    created_new = False
+
+    def ensure_conversation() -> uuid.UUID:
+        nonlocal conversation_id, created_new
+        if conversation_id is None:
+            row = Conversation(
+                user_id=user.id, title=body.message.strip()[:72] or "New conversation"
+            )
+            session.add(row)
+            session.commit()
+            conversation_id = row.id
+            created_new = True
+        return conversation_id
+
+    def discard_new_conversation() -> None:
+        if not created_new or conversation_id is None:
+            return
+        try:
+            session.rollback()
+            conversation = session.get(Conversation, conversation_id)
+            if conversation is not None:
+                _delete_conversation_rows(session, conversation, graphs.checkpointer)
+        except Exception as cleanup_error:  # noqa: BLE001
+            emit(
+                "conversation.cleanup_failed",
+                error_type=type(cleanup_error).__name__,
+            )
 
     def respond(route: str, reply: AgentReply) -> ChatResponse:
+        current_id = ensure_conversation()
         session.add(
-            ConversationMessage(conversation_id=conversation_id, role="user", content=body.message)
+            ConversationMessage(conversation_id=current_id, role="user", content=body.message)
         )
         session.add(
             ConversationMessage(
-                conversation_id=conversation_id,
+                conversation_id=current_id,
                 role="assistant",
                 content=reply.reply,
                 metadata_json={
@@ -334,7 +378,7 @@ def chat(
                 },
             )
         )
-        conversation = session.get(Conversation, conversation_id)
+        conversation = session.get(Conversation, current_id)
         if conversation is not None:
             conversation.updated_at = datetime.now(UTC)
         session.flush()
@@ -342,7 +386,7 @@ def chat(
             action="chat.message",
             outcome=audit.SUCCESS,
             target_type="conversation",
-            target_id=str(conversation_id),
+            target_id=str(current_id),
             actor_id=user.id,
             details={"route": route, "status": reply.status},
             session=session,
@@ -350,12 +394,12 @@ def chat(
         session.commit()
         emit(
             "chat.response",
-            conversation_id=str(conversation_id),
+            conversation_id=str(current_id),
             route=route,
             status=reply.status,
         )
         return ChatResponse(
-            conversation_id=conversation_id,
+            conversation_id=current_id,
             route=route,
             department=DEPARTMENTS.get(route, "general"),
             status=reply.status,
@@ -369,53 +413,16 @@ def chat(
     answer = shortcut(body.message) if incoming.action_id else None
     if answer:
         action = usable_action(session, incoming.action_id, current)
-        if action.action == "leave.cancel":
-            request_id = uuid.UUID(action.params["payload"]["request_id"])
-            request = session.scalar(
-                select(LeaveRequest).where(LeaveRequest.id == request_id).with_for_update()
-            )
-            if request is None or request.user_id != user.id:
-                raise ApiError(404, "not_found", "No such leave request.")
-            if answer == "cancel":
-                action.status = "cancelled"
-                audit.record(
-                    action="assistant.leave.cancel.dismissed",
-                    outcome=audit.SUCCESS,
-                    target_type="leave_request",
-                    target_id=str(request.id),
-                    actor_id=user.id,
-                    session=session,
-                )
-                session.commit()
-                return respond(
-                    answer,
-                    AgentReply("cancelled", "Okay — your leave request has not been changed."),
-                )
-            if request.status != "pending":
-                raise ApiError(
-                    409, "not_pending", f"This leave request is already {request.status}."
-                )
-            action.status = "executed"
-            try:
-                leave_service.cancel(session, request, user)
-            except LeaveRuleError as error:
-                session.rollback()
-                raise ApiError(error.status_code, error.code, error.message) from None
-            return respond(
-                answer,
-                AgentReply(
-                    "done",
-                    f"Your {request.leave_type} leave request "
-                    f"({request.start_date:%d %b %Y} to {request.end_date:%d %b %Y}) "
-                    "has been cancelled.",
-                    result_id=str(request.id),
-                ),
-            )
-        done = finish_action(graphs, action, approved=answer == "confirm")
+        if conversation_id is not None and conversation_id != action.conversation_id:
+            raise ApiError(404, "not_found", "No such pending action.")
+        conversation_id = action.conversation_id
+        done = finish_action(session, graphs, action, approved=answer == "confirm")
         return respond(
             answer,
             AgentReply(
-                done.status, done.reply, result_id=str(done.result_id) if done.result_id else None
+                done.status,
+                done.reply,
+                result_id=str(done.result_id) if done.result_id else None,
             ),
         )
 
@@ -428,7 +435,8 @@ def chat(
     if _is_leave_cancel_intent(body.message) or continuing_leave_cancellation:
         if scope_for(current.roles, "leave:create") is None:
             return respond("leave_cancel", AgentReply("refused", "You do not have access to that."))
-        reply = _leave_cancel_reply(session, user, conversation_id, body.message)
+        current_id = ensure_conversation()
+        reply = _leave_cancel_reply(session, user, current_id, body.message)
         return respond("leave_cancel", reply)
 
     try:
@@ -455,10 +463,11 @@ def chat(
         return respond(route, AgentReply("refused", "You do not have access to that."))
 
     draft = incoming.draft if incoming.task and incoming.task == TASK_OF_ROUTE.get(route) else None
+    current_id = ensure_conversation()
     agent_context = AgentContext(
         session=session,
         user=user,
-        conversation_id=conversation_id,
+        conversation_id=current_id,
         message=body.message,
         draft=draft,
         today=clock.today(),
@@ -491,11 +500,13 @@ def chat(
             provider=error.provider,
             retryable=error.retryable,
         )
+        discard_new_conversation()
         raise ApiError(
             503, "model_unavailable", "The AI service is unavailable. Try again shortly."
         ) from None
     except AnswerError as error:
         emit("chat.answer_error", error_type=type(error).__name__, route=route)
+        discard_new_conversation()
         raise ApiError(
             502, "bad_model_output", "The AI service gave an unusable reply. Try again."
         ) from None

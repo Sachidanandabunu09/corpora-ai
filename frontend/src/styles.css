@@ -389,6 +389,7 @@ html, body, #root { min-height: 100%; }
 .workspace-nav nav button[aria-current="page"] span { color: #8cdaa4; }
 .workspace-account { margin-top: auto; display: grid; gap: .7rem; padding: .9rem .45rem .2rem; border-top: 1px solid #29352d; }
 .workspace-account .who { color: #d8e2da; font-size: .8rem; }
+.workspace-account .who small { display: block; color: #84958a; font-size: .66rem; text-transform: capitalize; margin-top: .18rem; }
 .signout-button { justify-self: start; padding: .35rem 0; border: 0; background: none; color: #93a196; font-size: .78rem; }
 .mobile-nav-toggle { display: none; }
 .app > .workspace-nav + * { min-width: 0; }
@@ -429,7 +430,9 @@ html, body, #root { min-height: 100%; }
   .mobile-nav-toggle { display: inline-flex; border: 1px solid #3a4940; border-radius: 6px; padding: .45rem .7rem; background: #18221b; color: #d5e0d7; }
   .workspace-nav nav { display: none; position: absolute; top: calc(100% + 1px); left: 0; right: 0; padding: .6rem; background: #101612; border-bottom: 1px solid #29352d; box-shadow: 0 12px 24px #0005; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace-nav nav.is-open { display: grid; }
-  .workspace-account { display: none; }
+  .workspace-account { display: flex; align-items: center; margin: 0; padding: 0; border: 0; }
+  .workspace-account .who { display: none; }
+  .signout-button { padding: .45rem .65rem; border: 1px solid #3a4940; border-radius: 6px; }
   .dashboard-heading { align-items: flex-start; }
 }
 @media (max-width: 480px) {
